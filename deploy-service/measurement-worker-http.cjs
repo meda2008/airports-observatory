@@ -1,6 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const fs=require('node:fs'),path=require('node:path');
+const {EGRESS_METHODOLOGY}=require('../lib/egress-observation.cjs');
 const canonical=value=>JSON.stringify(value&&typeof value==='object'?Array.isArray(value)?value.map(x=>JSON.parse(canonical(x))):Object.fromEntries(Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>[k,JSON.parse(canonical(value[k]))])):value);
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
 function workerSchema(db){db.exec('CREATE TABLE IF NOT EXISTS measurement_worker_claims(run_id TEXT PRIMARY KEY,token_hash TEXT NOT NULL)');}
@@ -11,7 +12,9 @@ function finishAuthoritatively(store,claimed,body){
  const revision=run&&db.prepare('SELECT config FROM measurement_profile_revisions WHERE profile_id=? AND revision=?').get(run.profile_id,run.profile_revision);
  if(!run||!revision||claimed.profileRevision!==run.profile_revision||canonical(claimed.profile)!==canonical(JSON.parse(revision.config)))throw Error('measurement_claim_mismatch');
  const profile=JSON.parse(revision.config);
- const normalized={...body,synthetic:profile.synthetic,profileRevision:run.profile_revision,network:profile.network||null,region:profile.region||null,routeId:profile.routeId||null,measurementVerified:profile.synthetic?false:body.measurementVerified===true,methodology:profile.synthetic?'synthetic_loopback_http_fixture':'explicit_http_proxy_https_tunnel_egress_verified_http_transfer',packetLossPct:null};
+ const egressOnly=profile.kind==='egress';
+ const methodology=egressOnly?EGRESS_METHODOLOGY:profile.synthetic?'synthetic_loopback_http_fixture':'explicit_http_proxy_https_tunnel_egress_verified_http_transfer';
+ const normalized={...body,synthetic:profile.synthetic,profileRevision:run.profile_revision,network:profile.network||null,region:profile.region||null,routeId:profile.routeId||null,measurementVerified:!egressOnly&&!profile.synthetic&&body.measurementVerified===true,methodology,packetLossPct:null};
  const encoded=canonical(body),tokenHash=digest(claimed.token);
  let receipt=db.prepare('SELECT * FROM measurement_worker_finish_receipts WHERE run_id=?').get(run.id);
  if(receipt&&(receipt.token_hash!==tokenHash||receipt.body!==encoded))throw Error('measurement_finish_conflict');

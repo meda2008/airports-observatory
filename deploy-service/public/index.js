@@ -873,7 +873,62 @@ function planConditions(plan, pricing) {
   return details;
 }
 
-function renderDetail(item, billingPeriod) {
+function egressResults(rows) {
+  const title = '出口 IP 实测';
+  const section = el('section', null, 'performance-notes egress-results');
+  section.append(el('h2', title));
+  if (!list(rows).length) {
+    section.append(el('p', rows === null ? '探测结果暂时无法读取。' : '暂无公开的节点出口探测结果。'));
+    return section;
+  }
+
+  const regions = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['zh-CN'], {type: 'region'}) : null;
+  const region = (code) => regions?.of(code) || code;
+  const table = el('table', null, 'plan-table egress-table');
+  const header = el('thead');
+  const headings = el('tr');
+  for (const label of ['节点', '出口 IP', 'IP 归属', '探测时间']) {
+    const cell = el('th', label);
+    cell.scope = 'col';
+    headings.append(cell);
+  }
+  header.append(headings);
+  const body = el('tbody');
+  for (const row of rows) {
+    const tr = el('tr');
+    const node = el('th', row.nodeLabel);
+    node.scope = 'row';
+    if (row.declaredCountryCode) node.append(el('small', '标称 ' + region(row.declaredCountryCode)));
+
+    const ip = el('td');
+    if (row.status === 'observed') {
+      ip.append(el('code', row.ip), el('small', 'IPv' + row.ipFamily));
+      if (row.expectedIpMatch === false) ip.append(el('small', '与预期地址不符'));
+    } else {
+      ip.textContent = row.status === 'pending' ? '待探测' : '探测失败';
+    }
+    const location = el('td', row.countryCode ? region(row.countryCode) : '—');
+    if (row.countryCode && row.declaredCountryCode) {
+      location.append(el('small', row.countryCode === row.declaredCountryCode ? '与标称一致' : '与标称不符'));
+    }
+    const measuredAt = el('td', row.observedAt ? null : '—');
+    if (row.observedAt) {
+      const time = el('time', dateText(row.observedAt));
+      time.dateTime = row.observedAt;
+      measuredAt.append(time);
+    }
+    tr.append(node, ip, location, measuredAt);
+    body.append(tr);
+  }
+  table.append(header, body);
+  section.append(
+    scrollableTable(table, title),
+    el('p', '显示采集器通过各节点访问 Cloudflare 时的最近一次结果。IP 归属由 Cloudflare 估算。')
+  );
+  return section;
+}
+
+function renderDetail(item, billingPeriod, egress) {
   const safeItem = item && typeof item === 'object' ? item : {};
   const root = el('div');
   const top = el('section', null, 'detail-top');
@@ -910,7 +965,7 @@ function renderDetail(item, billingPeriod) {
     root.append(relatedPriceNotice(preferred));
   }
 
-  root.append(performanceNotes(s));
+  root.append(performanceNotes(s), egressResults(egress));
 
   const facts = el('section', null, 'key-facts');
   for (const [label, value] of [
@@ -1022,7 +1077,7 @@ async function loadDetail(view, {background = false} = {}) {
     const selector = '.plans-heading select';
     const previousSelect = view.rendered ? content.querySelector(selector) : null;
     const restoreFocus = previousSelect && document.activeElement === previousSelect;
-    const root = renderDetail(d.item, previousSelect?.value);
+    const root = renderDetail(d.item, previousSelect?.value, d.egress);
     const {scrollX, scrollY} = window;
     content.replaceChildren(root);
     $('#detail-error').hidden = true;

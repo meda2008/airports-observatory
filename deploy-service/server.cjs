@@ -124,7 +124,14 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
      if(view==='card')return send(res,200,data);
      return await sendFullCatalog(req,res,data);
     }
-    const id=route.slice('/api/airports/'.length);if(!/^A\d{3}$/.test(id))return send(res,400,{error:'无效记录编号'});const detail=catalogDb.detail(id,{facts:publicFacts});return detail?send(res,200,detail):send(res,404,{error:'记录不存在'});
+    const id=route.slice('/api/airports/'.length);
+    if(!/^A\d{3}$/.test(id))return send(res,400,{error:'无效记录编号'});
+    const detail=catalogDb.detail(id,{facts:publicFacts});
+    if(!detail)return send(res,404,{error:'记录不存在'});
+    let egress;
+    try{egress=measurementStore?.publicEgress?.(id)||[];}
+    catch{egress=null;}
+    return send(res,200,{...detail,egress});
    }
    if(route==='/api/search'){
     const query={};for(const[k,v]of url.searchParams){if(Object.hasOwn(query,k))return send(res,400,{error:'参数不能重复'});query[k]=v;}

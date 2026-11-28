@@ -2,18 +2,22 @@
 // Separate append-only observations. This database cannot publish catalog facts.
 const {DatabaseSync}=require('node:sqlite');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const net=require('node:net');
+const {normalizePublicIp,countryCode}=require('../lib/egress-observation.cjs');
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const parse=v=>JSON.parse(v),iso=n=>new Date(n).toISOString();
 function cleanProfile(input){
- const keys=['id','siteId','kind','enabled','synthetic','endpoint','proxyUrl','targetUrl','egressUrl','expectedEgressIp','allowedTargetOrigins','routeId','secretRef','identityVerified','network','region','intervalMs','timeoutMs','maxBytes','dailyBudgetBytes'];
+ const keys=['id','siteId','kind','enabled','synthetic','endpoint','proxyUrl','targetUrl','egressUrl','expectedEgressIp','allowedTargetOrigins','routeId','secretRef','identityVerified','network','region','intervalMs','timeoutMs','maxBytes','dailyBudgetBytes','nodeLabel','declaredCountryCode','publishEgress'];
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k)))throw Error('unsupported_measurement_profile');
  const p=JSON.parse(JSON.stringify(input));
  if(!/^[A-Za-z0-9_-]{1,80}$/.test(p.id||'')||!/^[A-Za-z0-9_-]{1,80}$/.test(p.siteId||'')||p.siteId==='A159')throw Error('invalid_measurement_identity');
- if(!['bandwidth','stability'].includes(p.kind))throw Error('invalid_measurement_kind');
+ if(!['bandwidth','stability','egress'].includes(p.kind))throw Error('invalid_measurement_kind');
  p.synthetic=p.synthetic===true;p.enabled=p.enabled===true;p.identityVerified=p.identityVerified===true;
- p.intervalMs??=p.kind==='stability'?60000:86400000;p.timeoutMs??=5000;p.maxBytes??=p.kind==='stability'?1024:1048576;
- if(!Number.isInteger(p.intervalMs)||p.intervalMs<1000||p.intervalMs>30*86400000||!Number.isInteger(p.timeoutMs)||p.timeoutMs<50||p.timeoutMs>30000||!Number.isInteger(p.maxBytes)||p.maxBytes<1||p.maxBytes>(p.kind==='stability'?16384:16*1048576))throw Error('invalid_measurement_budget');
- p.dailyBudgetBytes??=p.kind==='stability'?8*1048576:64*1048576;if(!Number.isInteger(p.dailyBudgetBytes)||p.dailyBudgetBytes<p.maxBytes+1024||p.dailyBudgetBytes>1024*1048576||!p.synthetic&&p.intervalMs<(p.kind==='stability'?10000:3600000))throw Error('invalid_daily_measurement_budget');
+ const small=p.kind!=='bandwidth';
+ p.intervalMs??=p.kind==='stability'?60000:86400000;p.timeoutMs??=5000;p.maxBytes??=small?1024:1048576;
+ if(!Number.isInteger(p.intervalMs)||p.intervalMs<1000||p.intervalMs>30*86400000||!Number.isInteger(p.timeoutMs)||p.timeoutMs<50||p.timeoutMs>30000||!Number.isInteger(p.maxBytes)||p.maxBytes<1||p.maxBytes>(small?16384:16*1048576))throw Error('invalid_measurement_budget');
+ p.dailyBudgetBytes??=small?8*1048576:64*1048576;const minimumTraffic=p.maxBytes+(p.kind==='egress'?0:1024);
+ if(!Number.isInteger(p.dailyBudgetBytes)||p.dailyBudgetBytes<minimumTraffic||p.dailyBudgetBytes>1024*1048576||!p.synthetic&&p.intervalMs<(p.kind==='stability'?10000:3600000))throw Error('invalid_daily_measurement_budget');
  if(p.secretRef!==undefined&&!/^[a-zA-Z0-9_-]{1,80}$/.test(p.secretRef))throw Error('secret_reference_must_be_opaque');
  if(p.network!==undefined&&p.network!==null&&(typeof p.network!=='string'||p.network.length>200)||p.region!==undefined&&p.region!==null&&(typeof p.region!=='string'||p.region.length>100))throw Error('invalid_measurement_context');
  const local=value=>{const u=new URL(value);if(u.protocol!=='http:'||!['127.0.0.1','[::1]'].includes(u.hostname)||u.username||u.password||u.search||u.hash)throw Error('explicit_loopback_endpoint_required');return u.href;};
@@ -21,8 +25,22 @@ function cleanProfile(input){
  else {if(p.endpoint)throw Error('direct_service_measurement_forbidden');if(p.proxyUrl)p.proxyUrl=local(p.proxyUrl);}
  for(const key of ['targetUrl','egressUrl'])if(p[key]){const u=new URL(p[key]);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.hash||[...u.searchParams].some(([k,v])=>!(k==='bytes'&&/^[1-9]\d*$/.test(v)&&Number(v)<=16*1048576||k==='format'&&v==='json')))throw Error('unsafe_measurement_target');if(!p.synthetic&&u.protocol!=='https:')throw Error('production_target_requires_https');p[key]=u.href;}
  if(p.allowedTargetOrigins){if(!Array.isArray(p.allowedTargetOrigins)||p.allowedTargetOrigins.length>8)throw Error('invalid_target_origins');p.allowedTargetOrigins=p.allowedTargetOrigins.map(x=>{const u=new URL(x);if(u.origin+'/'!==u.href||u.username||u.password)throw Error('exact_target_origin_required');return u.origin;});}
- if(p.expectedEgressIp&&!require('node:net').isIP(p.expectedEgressIp))throw Error('invalid_expected_egress_ip');
+ if(p.expectedEgressIp&&!net.isIP(p.expectedEgressIp))throw Error('invalid_expected_egress_ip');
  if(p.routeId!==undefined&&!/^[A-Za-z0-9_-]{1,80}$/.test(p.routeId))throw Error('invalid_route_id');
+ if(p.kind==='egress'){
+  if(p.synthetic||['endpoint','targetUrl','egressUrl','allowedTargetOrigins'].some(key=>Object.hasOwn(p,key)))throw Error('egress_requires_fixed_trace_target');
+  if(p.enabled&&(!p.proxyUrl||!p.routeId))throw Error('egress_requires_fixed_proxy_route');
+  if(p.nodeLabel!==undefined){
+   if(typeof p.nodeLabel!=='string'||!p.nodeLabel.trim()||p.nodeLabel.length>80||/[\p{Cc}\p{Cf}]/u.test(p.nodeLabel))throw Error('invalid_egress_node_label');
+   p.nodeLabel=p.nodeLabel.trim();
+  }
+  if(p.declaredCountryCode!==undefined&&!countryCode(p.declaredCountryCode))throw Error('invalid_declared_egress_country');
+  if(p.expectedEgressIp!==undefined){
+   p.expectedEgressIp=normalizePublicIp(p.expectedEgressIp);
+   if(!p.expectedEgressIp)throw Error('invalid_expected_egress_ip');
+  }
+  if(p.publishEgress!==undefined&&typeof p.publishEgress!=='boolean'||p.publishEgress&&(!p.identityVerified||!p.nodeLabel))throw Error('public_egress_requires_verified_named_route');
+ }else if(['nodeLabel','declaredCountryCode','publishEgress'].some(key=>Object.hasOwn(p,key)))throw Error('egress_fields_require_egress_profile');
  return p;
 }
 function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
@@ -36,6 +54,7 @@ function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
  CREATE TABLE IF NOT EXISTS measurement_profiles(id TEXT PRIMARY KEY,config TEXT NOT NULL,revision INTEGER NOT NULL,due_at INTEGER NOT NULL,lease_token TEXT,lease_until INTEGER);
  CREATE TABLE IF NOT EXISTS measurement_profile_revisions(profile_id TEXT NOT NULL,revision INTEGER NOT NULL,config TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(profile_id,revision));
  CREATE TABLE IF NOT EXISTS measurement_runs(id TEXT PRIMARY KEY,profile_id TEXT NOT NULL,profile_revision INTEGER NOT NULL,scheduled_at INTEGER NOT NULL,started_at INTEGER NOT NULL,finished_at INTEGER,status TEXT NOT NULL,synthetic INTEGER NOT NULL,UNIQUE(profile_id,scheduled_at));
+ CREATE INDEX IF NOT EXISTS measurement_runs_revision_schedule ON measurement_runs(profile_id,profile_revision,scheduled_at);
  CREATE TABLE IF NOT EXISTS measurement_observations(id TEXT PRIMARY KEY,run_id TEXT NOT NULL UNIQUE,profile_id TEXT NOT NULL,site_id TEXT NOT NULL,kind TEXT NOT NULL,observed_at TEXT NOT NULL,body TEXT NOT NULL,sha256 TEXT NOT NULL,synthetic INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS measurement_budget_window ON measurement_observations(profile_id,julianday(observed_at));
  CREATE TABLE IF NOT EXISTS measurement_late_submissions(run_id TEXT PRIMARY KEY,body TEXT NOT NULL,sha256 TEXT NOT NULL,received_at TEXT NOT NULL);
@@ -105,8 +124,36 @@ function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
   try{const row=db.prepare('SELECT * FROM measurement_profiles WHERE id=?').get(id);if(!row)throw Error('measurement_profile_missing');if(row.lease_until>at)throw Error('measurement_profile_has_active_lease');if(row.lease_token)settleExpiredLease(row,at);db.prepare('UPDATE measurement_profiles SET due_at=? WHERE id=?').run(at,id);db.exec('COMMIT');return{id,status:'due_not_yet_executed'};}catch(error){db.exec('ROLLBACK');throw error;}
  }
  const observations=id=>db.prepare('SELECT * FROM measurement_observations WHERE (? IS NULL OR profile_id=?) ORDER BY observed_at,id').all(id||null,id||null).map(r=>({id:r.id,runId:r.run_id,profileId:r.profile_id,siteId:r.site_id,kind:r.kind,sha256:r.sha256,...parse(r.body)}));
+ const latestPublicEgress=db.prepare(`
+  SELECT p.config, (
+   SELECT o.body FROM measurement_runs AS r
+   JOIN measurement_observations AS o ON o.run_id=r.id
+   WHERE r.profile_id=p.id AND r.profile_revision=p.revision AND r.finished_at IS NOT NULL AND o.synthetic=0
+   ORDER BY r.scheduled_at DESC LIMIT 1
+  ) AS body FROM measurement_profiles AS p
+  WHERE json_extract(p.config,'$.siteId')=? AND json_extract(p.config,'$.kind')='egress'
+   AND json_extract(p.config,'$.enabled')=1 AND json_extract(p.config,'$.synthetic')=0
+   AND json_extract(p.config,'$.identityVerified')=1 AND json_extract(p.config,'$.publishEgress')=1
+  ORDER BY p.id`);
+ function publicEgress(siteId){
+  return latestPublicEgress.all(siteId).map(row=>{
+   const p=parse(row.config),body=row.body&&parse(row.body);
+   const ip=body?.status==='ok'&&body.bodyComplete===true&&body.tlsHandshakeVerified===true?normalizePublicIp(body.egress?.ip):null;
+   const time=Date.parse(body?.observedAt);
+   return {
+    nodeLabel:p.nodeLabel,
+    declaredCountryCode:p.declaredCountryCode||null,
+    status:ip?'observed':body?'failed':'pending',
+    observedAt:Number.isFinite(time)?iso(time):null,
+    ip,
+    ipFamily:ip?net.isIP(ip):null,
+    countryCode:ip?countryCode(body.egress.countryCode):null,
+    expectedIpMatch:ip&&p.expectedEgressIp?ip===p.expectedEgressIp:null,
+   };
+  });
+ }
  const heartbeat=body=>db.prepare('INSERT INTO measurement_worker_status VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,observed_at=excluded.observed_at').run(JSON.stringify(body),iso(now()));
- function status(){const ps=profiles(),h=db.prepare('SELECT * FROM measurement_worker_status WHERE id=1').get(),real=ps.filter(x=>!x.profile.synthetic),ready=real.filter(x=>x.profile.enabled&&x.profile.proxyUrl&&x.profile.targetUrl&&x.profile.egressUrl&&x.profile.expectedEgressIp&&x.profile.routeId&&x.profile.allowedTargetOrigins?.length);return{enabled:enabled(),execution:executionStatus(),configuredProfiles:ps.length,realConfiguredProfiles:real.length,realRouteReadyProfiles:ready.length,realMeasurementStatus:!real.length?'NOT_CONFIGURED':ready.length?'configured_not_automatically_verified':'ROUTE_CONFIGURATION_INCOMPLETE',profiles:ps.map(x=>({id:x.profile.id,siteId:x.profile.siteId,kind:x.profile.kind,enabled:x.profile.enabled,synthetic:x.profile.synthetic,revision:x.revision,nextDueAt:x.nextDueAt,leaseExpiresAt:x.leaseExpiresAt})),rawObservationCount:db.prepare('SELECT COUNT(*) n FROM measurement_observations').get().n,pendingConclusionReviewRequired:true,automaticApproval:false,lastWorker:h?{...parse(h.body),observedAt:h.observed_at}:null};}
- return{filename,db,configure,profiles,enabled,executionStatus,canExecute,setExecutor,setEnabled:value=>{if(typeof value!=='boolean')throw Error('boolean_enabled_required');db.prepare('UPDATE measurement_control SET enabled=? WHERE id=1').run(value?1:0);return status();},requestRun,settleLateRun,trafficUsed,claim,finish,observations,status,heartbeat,linkProposal(profileId,ids,proposalId){const sorted=[...ids].sort();db.prepare('INSERT INTO measurement_proposal_links VALUES(?,?,?,?,?)').run(crypto.randomUUID(),profileId,JSON.stringify(sorted),proposalId,iso(now()));},findProposal:(profileId,ids)=>db.prepare('SELECT proposal_id FROM measurement_proposal_links WHERE profile_id=? AND observation_ids=?').get(profileId,JSON.stringify([...ids].sort()))?.proposal_id||null,close:()=>db.close()};
+ function status(){const ps=profiles(),h=db.prepare('SELECT * FROM measurement_worker_status WHERE id=1').get(),real=ps.filter(x=>!x.profile.synthetic),transfer=real.filter(x=>x.profile.kind!=='egress'),ready=transfer.filter(x=>x.profile.enabled&&x.profile.proxyUrl&&x.profile.targetUrl&&x.profile.egressUrl&&x.profile.expectedEgressIp&&x.profile.routeId&&x.profile.allowedTargetOrigins?.length);return{enabled:enabled(),execution:executionStatus(),configuredProfiles:ps.length,realConfiguredProfiles:real.length,realRouteReadyProfiles:ready.length,realMeasurementStatus:!transfer.length?'NOT_CONFIGURED':ready.length?'configured_not_automatically_verified':'ROUTE_CONFIGURATION_INCOMPLETE',profiles:ps.map(x=>({id:x.profile.id,siteId:x.profile.siteId,kind:x.profile.kind,enabled:x.profile.enabled,synthetic:x.profile.synthetic,revision:x.revision,nextDueAt:x.nextDueAt,leaseExpiresAt:x.leaseExpiresAt})),rawObservationCount:db.prepare('SELECT COUNT(*) n FROM measurement_observations').get().n,pendingConclusionReviewRequired:true,automaticApproval:false,lastWorker:h?{...parse(h.body),observedAt:h.observed_at}:null};}
+ return{filename,db,configure,profiles,enabled,executionStatus,canExecute,setExecutor,setEnabled:value=>{if(typeof value!=='boolean')throw Error('boolean_enabled_required');db.prepare('UPDATE measurement_control SET enabled=? WHERE id=1').run(value?1:0);return status();},requestRun,settleLateRun,trafficUsed,claim,finish,observations,publicEgress,status,heartbeat,linkProposal(profileId,ids,proposalId){const sorted=[...ids].sort();db.prepare('INSERT INTO measurement_proposal_links VALUES(?,?,?,?,?)').run(crypto.randomUUID(),profileId,JSON.stringify(sorted),proposalId,iso(now()));},findProposal:(profileId,ids)=>db.prepare('SELECT proposal_id FROM measurement_proposal_links WHERE profile_id=? AND observation_ids=?').get(profileId,JSON.stringify([...ids].sort()))?.proposal_id||null,close:()=>db.close()};
 }
 module.exports={openMeasurementStore,cleanProfile};

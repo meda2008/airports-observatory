@@ -19,12 +19,13 @@ function openRemoteMeasurementStore({container,docker=process.env.MEASUREMENT_DO
  if(!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container||''))throw Error('invalid_measurement_container');
  const call=(method,args=[])=>{
   let result;
-  try{result=transport?transport({method,args}):JSON.parse(cp.execFileSync(docker,['exec','-i',container,'node','deploy-service/measurement-rpc.cjs'],{input:JSON.stringify({method,args}),encoding:'utf8',timeout:30000,maxBuffer:64*1024*1024,windowsHide:true,stdio:['pipe','pipe','pipe']}));}
+  const timeout=method==='publicEgress'?1500:30000;
+  try{result=transport?transport({method,args}):JSON.parse(cp.execFileSync(docker,['exec','-i',container,'node','deploy-service/measurement-rpc.cjs'],{input:JSON.stringify({method,args}),encoding:'utf8',timeout,maxBuffer:64*1024*1024,windowsHide:true,stdio:['pipe','pipe','pipe']}));}
   catch{throw Error('measurement_docker_backend_unavailable');}
   if(!result||result.ok!==true)throw Error('measurement_remote_request_rejected');return result.value;
  };
  const store={filename:'docker:'+container,backend:{mode:'docker',container},close(){}};
- for(const name of ['status','profiles','enabled','configure','setEnabled','requestRun','observations','linkProposal','findProposal','executionStatus'])store[name]=(...args)=>call(name,args);
+ for(const name of ['status','profiles','enabled','configure','setEnabled','requestRun','observations','publicEgress','linkProposal','findProposal','executionStatus'])store[name]=(...args)=>call(name,args);
  store.db={prepare(sql){if(sql!=='SELECT id,scheduled_at,started_at FROM measurement_runs WHERE profile_id=? AND profile_revision=? ORDER BY scheduled_at')throw Error('remote_measurement_query_not_allowed');return{all:(...args)=>call('scheduledRuns',args)};}};
  return store;
 }

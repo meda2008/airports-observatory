@@ -818,6 +818,47 @@ input::placeholder {
   margin-bottom: 8px;
 }
 
+.egress-results h2 {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.egress-results .table-wrap {
+  max-block-size: 26rem;
+}
+
+.egress-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.egress-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+.egress-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  color: var(--ink);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.egress-table code,
+.egress-table time {
+  white-space: nowrap;
+}
+
+.egress-table small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
 .key-facts {
   display: grid;
   grid-template-columns: 1fr 1.2fr;

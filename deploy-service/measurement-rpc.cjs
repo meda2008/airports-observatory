@@ -1,6 +1,6 @@
 'use strict';
 // Only reached by the trusted host via Docker exec; not an HTTP/TCP server.
-const allowed=new Set(['status','profiles','enabled','configure','setEnabled','requestRun','observations','linkProposal','findProposal','executionStatus','scheduledRuns']);
+const allowed=new Set(['status','profiles','enabled','configure','setEnabled','requestRun','observations','publicEgress','linkProposal','findProposal','executionStatus','scheduledRuns']);
 function dispatch(store,request){
  if(!request||!allowed.has(request.method)||!Array.isArray(request.args)||request.args.length>3)throw Error('rpc_request_rejected');
  if(request.method==='scheduledRuns')return store.db.prepare('SELECT id,scheduled_at,started_at FROM measurement_runs WHERE profile_id=? AND profile_revision=? ORDER BY scheduled_at').all(...request.args);

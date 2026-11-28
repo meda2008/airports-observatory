@@ -43,11 +43,32 @@ profile示例（禁用且未配置端点，不会联网）：
 {"id":"user-line-bandwidth","siteId":"A001","kind":"bandwidth","enabled":false,"synthetic":false,"identityVerified":false,"network":null,"region":null}
 ```
 
-`network`/`region`尚未知时可以省略，不能用猜测值填充。启用前需配置 `proxyUrl`（数字 loopback HTTP）、`targetUrl`/`egressUrl`（生产HTTPS）、`allowedTargetOrigins`、`expectedEgressIp`、`routeId`，并明确当前服务归属。`identityVerified`为人工归属审核结果，worker不会自行设置。至少3次完整带宽样本或10次探测且实际窗口不少于60秒才可形成待审结论；若预期计划槽缺失则拒绝可用率结论。修改配置产生新revision，旧样本不混入新线路结论。
+`network`/`region`尚未知时可以省略，不能用猜测值填充。启用带宽或稳定性任务前需配置 `proxyUrl`（数字 loopback HTTP）、`targetUrl`/`egressUrl`（生产HTTPS）、`allowedTargetOrigins`、`expectedEgressIp`、`routeId`，并明确当前服务归属。`identityVerified`为人工归属审核结果，worker不会自行设置。至少3次完整带宽样本或10次探测且实际窗口不少于60秒才可形成待审结论；若预期计划槽缺失则拒绝可用率结论。修改配置产生新revision，旧样本不混入新线路结论。
 
 管理API沿用现有 Bearer 管理鉴权：`GET /api/admin/measurements` 含逐站就绪状态，`GET .../observations?profileId=...`、`GET .../summary?profileId=...`、`GET .../timeline?siteId=...`；POST `.../profile`、`.../control`、`.../request-run`、`.../propose` 均要求 actor。配置请求体为 `{actor,profile}`，控制为 `{actor,enabled}`，到期/提案为 `{actor,profileId}`。批量提案可传`profileIds`，同站速度与探测共用一个待审版本，避免相互造成版本冲突。CLI窗口文件为`{profileId:[observationId,...]}`，仅允许同revision完整前缀，不能跳掉中间失败或缺测。request-run仅设置到期，不代表执行成功。
 
 公开 `GET /api/measurement-status` 仅显示四模块就绪状态、是否配置和 `combinedScore:null`，不返回路由、私有配置或观测详情。
+
+## 节点出口 IP
+
+`egress` profile 复用现有测量采集器。每个节点配置一个专用 loopback HTTP 代理监听，固定指向该节点。代理规则须覆盖 Cloudflare 回显请求，并避免 `DIRECT` 和自动切换。每次只向 Cloudflare 的 HTTPS Trace 接口发一个请求，默认每天一次，应用读取上限 1 KiB。采集记录保存回显 IP 和地区代码，每次结果对应回显端看到的一个地址族。`declaredCountryCode` 可选，填写节点标称的两字符地区码后，详情页会显示是否一致。`expectedEgressIp` 可选，提供时也会提示当前地址是否变化。
+
+```json
+{
+  "id": "A001-egress-jp01",
+  "siteId": "A001",
+  "kind": "egress",
+  "enabled": true,
+  "proxyUrl": "http://127.0.0.1:7890/",
+  "routeId": "jp01",
+  "nodeLabel": "日本 01",
+  "declaredCountryCode": "JP",
+  "identityVerified": true,
+  "publishEgress": true
+}
+```
+
+将配置保存为私有 profile 文件，通过上面的 `configure` 命令或管理员 profile 接口录入。测量控制启用且采集器在线时，新配置会自动进入调度。`enqueue` 可提前安排下一次测试。若代理需要认证，沿用 `secretRef`。`publishEgress: true` 表示允许公开该监听端口实测的完整出口 IP，且要求已确认节点属于该机场。配置了公开的线路在机场详情页显示当前配置版本的最近一次结果。原始历史可用管理员 observations 接口读取。此数据仅表示采集器访问 Cloudflare 时的观测，地区是 Cloudflare 的 IP 归属估计。
 
 ## 独立后台与验收边界
 

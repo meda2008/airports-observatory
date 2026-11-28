@@ -609,6 +609,26 @@ test('public details put latency in a focusable scroll region and show only sour
   assert.doesNotMatch(rendered, /private-(source|terms|charge)-id|sold-out note|unavailable note|unconfirmed note|unsourced note/);
 });
 
+test('airport details render observed, pending and failed egress probes with scoped table headers', () => {
+  const {sandbox} = createFrontendSandbox();
+  const observedAt = '2026-11-27T07:12:00.000Z';
+  const root = sandbox.__testExports.renderDetail({id: 'A001'}, undefined, [
+    {nodeLabel: '日本 01', status: 'observed', ip: '2606:4700::1111', ipFamily: 6, countryCode: 'CN',
+      declaredCountryCode: 'JP', observedAt, expectedIpMatch: false},
+    {nodeLabel: '日本 02', status: 'pending'},
+    {nodeLabel: '日本 03', status: 'failed', observedAt},
+  ]);
+  const section = findElement(root, (node) => node.className.includes('egress-results'));
+  const wrap = findElement(section, (node) => node.className === 'table-wrap');
+  assert.equal(wrap.tabIndex, 0);
+  assert.equal(wrap.getAttribute('aria-label'), '出口 IP 实测');
+  const [head, body] = wrap.children[0].children;
+  assert.ok(head.children[0].children.every(cell => cell.scope === 'col'));
+  assert.ok(body.children.every(row => row.children[0].scope === 'row'));
+  assert.equal(findElement(body, (node) => node.tagName === 'TIME').dateTime, observedAt);
+  assert.match(JSON.stringify(section), /2606:4700::1111.*IPv6.*预期地址不符.*标称不符.*待探测.*探测失败/);
+});
+
 test('snapshot shrink reloads the last valid page and retains the card projection', async () => {
   const requested = [];
   let total = 25;
