@@ -22,7 +22,9 @@ function createStore({filename,now=()=>Date.now()}={}){
  CREATE INDEX IF NOT EXISTS proposals_review_order ON proposals((status='pending') DESC,created_at DESC,id);
  CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id),proposal_id TEXT NOT NULL UNIQUE REFERENCES proposals(id),revision INTEGER NOT NULL,before_json TEXT NOT NULL,after_json TEXT NOT NULL,patch TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS changes_created ON changes(created_at DESC,id);
- CREATE TABLE IF NOT EXISTS referrals(site_id TEXT PRIMARY KEY REFERENCES sites(id),url TEXT NOT NULL,disclosure TEXT NOT NULL,updated_at INTEGER NOT NULL,evidence_id TEXT REFERENCES evidence(id));`);
+ CREATE TABLE IF NOT EXISTS referrals(site_id TEXT PRIMARY KEY REFERENCES sites(id),url TEXT NOT NULL,disclosure TEXT NOT NULL,updated_at INTEGER NOT NULL,evidence_id TEXT REFERENCES evidence(id));
+ CREATE TABLE IF NOT EXISTS candidate_airports(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,hostname TEXT NOT NULL UNIQUE,source TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',assigned_site_id TEXT,submitted_at TEXT NOT NULL,reviewed_at TEXT,reviewer TEXT);
+ CREATE INDEX IF NOT EXISTS candidate_airports_status ON candidate_airports(status,submitted_at DESC);`);
  // Upgrade prior local databases without promoting legacy links to verified status.
  if(!db.prepare('PRAGMA table_info(referrals)').all().some(c=>c.name==='evidence_id'))db.exec('ALTER TABLE referrals ADD COLUMN evidence_id TEXT REFERENCES evidence(id)');
  db.exec('CREATE TABLE IF NOT EXISTS service_heartbeats(name TEXT PRIMARY KEY,status TEXT NOT NULL,details_json TEXT NOT NULL,updated_at TEXT NOT NULL)');
@@ -107,6 +109,64 @@ function createStore({filename,now=()=>Date.now()}={}){
   }
   return {totalSites:sites.length,boundCount,missingCount:missingSites.length,originMismatchCount:mismatchedSites.length,missingSites,mismatchedSites};
  }
- return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,close:()=>db.close()};
+ function submitCandidate({name,url,source='public_submission',note=''}={}){
+  const cleanName=String(name||'').trim().slice(0,100);
+  if(!cleanName)throw Error('需要机场名称');
+  let parsed;
+  try{parsed=new URL(String(url||'').trim());}catch{throw Error('无效的 HTTPS 网址');}
+  const host=parsed.hostname.toLowerCase();
+  if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.port||!host.includes('.')||require('node:net').isIP(host)||/(?:^|\.)(?:local|localhost|internal|invalid)$/.test(host))throw Error('仅支持公开 HTTPS 域名网址');
+  for(const k of [...parsed.searchParams.keys()])if(/^(?:aff|affid|affiliate|ref|referral|invite|invite_code|code|from)$/i.test(k))parsed.searchParams.delete(k);
+  const cleanUrl=parsed.origin+(parsed.pathname==='/'?'/':parsed.pathname);
+  const cleanNote=String(note||'').trim().slice(0,400);
+  const cleanSource=String(source||'public_submission').trim().slice(0,60)||'public_submission';
+  return tx(()=>{
+   for(const s of listSites()){
+    try{if(s.config?.entryUrl&&new URL(s.config.entryUrl).hostname.toLowerCase()===host)return {duplicate:true,reason:'existing_site',existingSiteId:s.id};}catch{}
+   }
+   const existing=db.prepare('SELECT * FROM candidate_airports WHERE hostname=?').get(host);
+   if(existing)return {duplicate:true,reason:'existing_candidate',candidate:{id:existing.id,name:existing.name,url:existing.url,hostname:existing.hostname,source:existing.source,note:existing.note,status:existing.status,assignedSiteId:existing.assigned_site_id,submittedAt:existing.submitted_at}};
+   const id='cand-'+crypto.randomUUID().slice(0,12),submittedAt=iso(now());
+   db.prepare('INSERT INTO candidate_airports(id,name,url,hostname,source,note,status,submitted_at) VALUES(?,?,?,?,?,?,?,?)').run(id,cleanName,cleanUrl,host,cleanSource,cleanNote,'pending',submittedAt);
+   return {duplicate:false,candidate:{id,name:cleanName,url:cleanUrl,hostname:host,source:cleanSource,note:cleanNote,status:'pending',assignedSiteId:null,submittedAt}};
+  });
+ }
+ function listCandidates({status,limit=50,offset=0}={}){
+  const validStatus=['pending','approved','rejected'].includes(status)?status:null;
+  const rows=(validStatus
+   ?db.prepare('SELECT * FROM candidate_airports WHERE status=? ORDER BY submitted_at DESC,id LIMIT ? OFFSET ?').all(validStatus,limit,offset)
+   :db.prepare("SELECT * FROM candidate_airports ORDER BY (status='pending') DESC,submitted_at DESC,id LIMIT ? OFFSET ?").all(limit,offset));
+  const counts=db.prepare("SELECT sum(status='pending') AS pending,sum(status='approved') AS approved,sum(status='rejected') AS rejected FROM candidate_airports").get();
+  return {
+   counts:{pending:Number(counts?.pending||0),approved:Number(counts?.approved||0),rejected:Number(counts?.rejected||0)},
+   items:rows.map(r=>({id:r.id,name:r.name,url:r.url,hostname:r.hostname,source:r.source,note:r.note,status:r.status,assignedSiteId:r.assigned_site_id,submittedAt:r.submitted_at,reviewedAt:r.reviewed_at,reviewer:r.reviewer}))
+  };
+ }
+ function reviewCandidate(id,{decision,reviewer,assignSiteId}={}){
+  if(!['approve','reject'].includes(decision)||typeof reviewer!=='string'||!reviewer.trim())throw Error('需要审核决定与审核人');
+  return tx(()=>{
+   const row=db.prepare('SELECT * FROM candidate_airports WHERE id=?').get(id);
+   if(!row||row.status!=='pending')throw Error('候选记录不存在或已处理');
+   const at=iso(now()),rev=reviewer.trim().slice(0,100);
+   if(decision==='reject'){
+    db.prepare("UPDATE candidate_airports SET status='rejected',reviewed_at=?,reviewer=? WHERE id=?").run(at,rev,id);
+    return {candidate:{id:row.id,name:row.name,url:row.url,hostname:row.hostname,status:'rejected',assignedSiteId:null,reviewedAt:at,reviewer:rev},site:null};
+   }
+   let siteId=assignSiteId;
+   if(siteId!==undefined&&siteId!==null&&siteId!==''){
+    if(!/^A\d{3}$/.test(String(siteId)))throw Error('站点编号须为 A000 格式');
+    if(getSite(siteId))throw Error('站点编号已存在');
+   }else{
+    const nums=listSites().map(s=>/^A(\d{3})$/.exec(s.id)).filter(Boolean).map(m=>Number(m[1]));
+    const nextNum=Math.max(200,...nums)+1;
+    siteId='A'+String(nextNum).padStart(3,'0');
+   }
+   const cfg={id:siteId,recordId:siteId,name:row.name,entryUrl:row.url,enabled:true,maxPages:8,refreshIntervalMs:WEEK,fields:['plans','payment','refund']};
+   db.prepare('INSERT INTO sites(id,config,document,enabled,due_at) VALUES(?,?,?,?,?)').run(siteId,json(cfg),'{}',1,now());
+   db.prepare("UPDATE candidate_airports SET status='approved',assigned_site_id=?,reviewed_at=?,reviewer=? WHERE id=?").run(siteId,at,rev,id);
+   return {candidate:{id:row.id,name:row.name,url:row.url,hostname:row.hostname,status:'approved',assignedSiteId:siteId,reviewedAt:at,reviewer:rev},site:getSite(siteId)};
+  });
+ }
+ return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,submitCandidate,listCandidates,reviewCandidate,close:()=>db.close()};
 }
 module.exports={createStore,WEEK,performanceSourceIds};

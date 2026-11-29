@@ -421,6 +421,40 @@ $('#batch-approve-proposals')?.addEventListener('click', async () => {
 });
 $('#sync').addEventListener('click', async () => { const b = $('#sync'), epoch = session; b.disabled = true; try { const d = await api('/api/admin/sync', {}); record('同步现存资料成功' + (d.result?.snapshotId ? ' · ' + d.result.snapshotId : '')); for (const key of endpointErrors.keys()) if (key.startsWith('提案发布 ')) endpointErrors.delete(key); await load(false); $('#admin-status').textContent = '现存资料同步已完成。'; } catch (e) { if (epoch === session) fail('同步失败：' + e.message); } finally { if (epoch === session) b.disabled = false; } });
 async function referrals() { const epoch = session; try { const d = await api('/api/admin/referrals'); const nodes = []; if (d.coverage) { nodes.push(facts(d.coverage, [['totalSites', '启用站点数'], ['boundCount', '已绑定推荐链接'], ['missingCount', '尚未绑定'], ['originMismatchCount', '域名失配告警']])); if (list(d.coverage.mismatchedSites).length) nodes.push(raw(d.coverage.mismatchedSites, '域名失配站点清单')); if (list(d.coverage.missingSites).length) nodes.push(raw(d.coverage.missingSites, '未绑定推荐链接站点')); } nodes.push(raw(d.items ?? d, '已核验推荐链接完整记录')); $('#referral-results').replaceChildren(...nodes); record('读取已核验推荐链接'); } catch (e) { if (epoch === session) fail('读取推荐链接失败：' + e.message); } }
+async function loadCandidates() {
+  const epoch = session;
+  try {
+    const d = await api('/api/admin/candidates?status=pending');
+    if (epoch !== session) return;
+    const box = $('#candidate-results');
+    const items = list(d.items);
+    const nodes = [];
+    if (d.counts) nodes.push(facts(d.counts, [['pending', '待审核'], ['approved', '已转正收录'], ['rejected', '已忽略']]));
+    if (!items.length) nodes.push(el('p', '当前没有待审核的新机场候选。', 'subtle'));
+    for (const c of items) {
+      const row = el('article', null, 'job-card');
+      row.append(el('strong', `${show(c.name)} · ${show(c.hostname)}`), el('p', `来源 ${show(c.source)} · 提交 ${show(c.submittedAt)}${c.note ? ' · ' + c.note : ''}`, 'subtle'), safeLink(c.url, c.url));
+      const btns = el('div', null, 'row-actions');
+      btns.append(
+        action('转正收录', async () => {
+          const out = await api('/api/admin/candidates/review', {id: c.id, decision: 'approve', reviewer: actor()});
+          record(`已转正收录 ${c.name} -> ${out.site?.id || out.candidate?.assignedSiteId || ''}`);
+          await loadCandidates();
+        }, false),
+        action('忽略拒绝', async () => {
+          await api('/api/admin/candidates/review', {id: c.id, decision: 'reject', reviewer: actor()});
+          record(`已忽略候选 ${c.name}`);
+          await loadCandidates();
+        })
+      );
+      row.append(btns);
+      nodes.push(row);
+    }
+    box.replaceChildren(...nodes);
+    record('读取新机场候选池');
+  } catch (e) { if (epoch === session) fail('读取候选池失败：' + e.message); }
+}
+$('#candidate-list-btn')?.addEventListener('click', loadCandidates);
 $('#referral-list').addEventListener('click', referrals);
 $('#referral').addEventListener('submit', async e => { e.preventDefault(); const b = e.target.querySelector('button'), epoch = session; b.disabled = true; try { await api('/api/admin/referrals', Object.fromEntries(new FormData(e.target))); record('推荐链接已通过服务端核验并保存'); $('#admin-status').textContent = '推荐链接已保存。'; await referrals(); } catch (error) { if (epoch === session) fail('推荐链接未保存：' + error.message); } finally { if (epoch === session) b.disabled = false; } });
 let pollCount = 0;

@@ -1403,3 +1403,37 @@ if (typeof setInterval === 'function') {
     });
   }
 })();
+
+(function initAirportSubmission() {
+  const form = $('#submit-airport-form');
+  const status = $('#submit-airport-status');
+  if (!form || !status) return;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const btn = form.querySelector('button[type="submit"]');
+    const data = Object.fromEntries(new FormData(form));
+    if (btn) btn.disabled = true;
+    status.textContent = '正在提交…';
+    try {
+      const res = await fetch('/api/submissions', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify(data)
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `提交失败（HTTP ${res.status}）`);
+      if (body.duplicate) {
+        status.textContent = body.existingSiteId
+          ? `该域名已在目录中（${body.existingSiteId}），无需重复提交。`
+          : '该域名已在待审核候选池中，感谢反馈。';
+      } else {
+        status.textContent = '已提交成功，进入管理员审核候选池。';
+        form.reset();
+      }
+    } catch (error) {
+      status.textContent = error.message || '提交失败，请稍后重试';
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+})();

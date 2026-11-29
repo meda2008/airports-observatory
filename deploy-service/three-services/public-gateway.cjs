@@ -146,6 +146,9 @@ function createPublicGateway({
       if (isBlockedPublicWebPath(route)) {
         return respond(res, 404, {error: 'not_found'});
       }
+      if (req.method === 'POST' && route === '/api/submissions') {
+        return {authorization: null, publicWeb: true};
+      }
       if (!['GET', 'HEAD'].includes(req.method)) {
         return respond(res, 405, {error: 'read_only_api'});
       }

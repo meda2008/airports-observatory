@@ -196,6 +196,21 @@
     <div id="plan-comparison-content" tabindex="0" role="region" aria-label="套餐对比表"></div>
   </dialog>
 
+  <section class="directory-wrap submit-airport-wrap" aria-label="推荐收录新机场">
+    <details class="submit-airport">
+      <summary>没找到你想看的机场？提交网址申请收录</summary>
+      <form id="submit-airport-form" class="submit-airport-form">
+        <label><span>机场名称</span><input name="name" required maxlength="100" placeholder="例如：XX 加速"></label>
+        <label><span>官网网址（HTTPS）</span><input name="url" type="url" required maxlength="500" placeholder="https://example.com"></label>
+        <label class="wide"><span>补充说明（可选）</span><input name="note" maxlength="300" placeholder="例如：主打线路、特点或价格区间"></label>
+        <div class="submit-airport-actions">
+          <button type="submit">提交收录申请</button>
+          <p id="submit-airport-status" role="status" class="muted">提交后进入管理员审核池，系统会自动去除第三方推广参数。</p>
+        </div>
+      </form>
+    </details>
+  </section>
+
   <footer class="site-footer">
     <div class="footer-inner">
       <div class="footer-brand">

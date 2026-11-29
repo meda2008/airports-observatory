@@ -43,6 +43,10 @@ function createRateLimiter({windowMs=60000,max=180,maxKeys=2000}={}){
 function createServer({store,catalogDb,controlStore,measurementStore,registry=[],baseDir,serviceProvider=makeCatalogServiceProvider({baseDir}),syncPublication=()=>catalogDb?.sync(),publicationReady=()=>true,adminToken=process.env.ADMIN_TOKEN,rateLimit={}}={}){
  const adminFailLimiter=createRateLimiter({windowMs:rateLimit.windowMs??60000,max:rateLimit.adminAuthFailMax??20});
  const publicApiLimiter=createRateLimiter({windowMs:rateLimit.windowMs??60000,max:rateLimit.publicApiMax??240});
+ const submissionLimiter=createRateLimiter({windowMs:rateLimit.submissionWindowMs??3600000,max:rateLimit.submissionMax??10});
+ const adminSessions=new Map(),SESSION_TTL_MS=8*3600*1000,SESSION_COOKIE='airports_admin_session';
+ const parseCookies=hdr=>Object.fromEntries(String(hdr||'').split(';').map(p=>p.trim()).filter(Boolean).map(p=>{const i=p.indexOf('=');return i>0?[p.slice(0,i),p.slice(i+1)]:[p,''];}));
+ const getAdminSession=req=>{const sid=parseCookies(req.headers.cookie)[SESSION_COOKIE];if(!sid)return null;const s=adminSessions.get(sid);if(!s||Date.now()>=s.expiresAt){if(s)adminSessions.delete(sid);return null;}return {sid,...s};};
  const staticCache=new Map();
  const clientIp=req=>req.socket?.remoteAddress||'unknown';
  const controlPlane=controlStore?require('./control-plane.cjs').createControlPlane({store,control:controlStore,catalogDb,profiles:registry,facts:publicFacts}):null;
@@ -87,11 +91,38 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
    if(req.method==='GET'&&route==='/api/measurement-status'){const state=measurementStore?.status();return send(res,200,{modules:{webEvidence:{status:'existing_reviewed_pipeline'},lineMeasurement:{status:state?.realMeasurementStatus||'NOT_CONFIGURED'},continuousProbe:{status:state?.realMeasurementStatus||'NOT_CONFIGURED'},historicalEvidence:{status:'available_identity_scoped_timeline'}},independentMeasurementConfigured:!!state?.realRouteReadyProfiles,automaticApproval:false,combinedScore:null});}
    if(route.startsWith('/api/admin/')){
     if(!adminToken)return send(res,503,{error:'管理员接口未配置'});
+    if(route==='/api/admin/auth/login'&&req.method==='POST'){
+     let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch{return send(res,400,{error:'无效 JSON'});}
+     const rawToken=typeof input.token==='string'?input.token:typeof input.password==='string'?input.password:'';
+     const pBuf=Buffer.from(rawToken),eBuf=Buffer.from(adminToken);
+     if(pBuf.length!==eBuf.length||!crypto.timingSafeEqual(pBuf,eBuf)){
+      const lim=adminFailLimiter(clientIp(req));
+      if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
+      return send(res,401,{error:'管理员令牌无效'});
+     }
+     const reviewer=String(input.reviewer||input.username||'admin').trim().slice(0,100)||'admin';
+     const sid=crypto.randomBytes(32).toString('hex'),expiresAt=Date.now()+SESSION_TTL_MS;
+     if(adminSessions.size>=200){const first=adminSessions.keys().next().value;if(first)adminSessions.delete(first);}
+     adminSessions.set(sid,{reviewer,expiresAt});
+     const secure=(req.headers['x-forwarded-proto']==='https'||req.socket?.encrypted)?'; Secure':'';
+     res.setHeader('Set-Cookie',`${SESSION_COOKIE}=${sid}; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}${secure}`);
+     return send(res,200,{authenticated:true,reviewer,expiresAt:new Date(expiresAt).toISOString()});
+    }
+    if(route==='/api/admin/auth/logout'&&req.method==='POST'){
+     const current=getAdminSession(req);if(current)adminSessions.delete(current.sid);
+     res.setHeader('Set-Cookie',`${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=0`);
+     return send(res,200,{authenticated:false});
+    }
     const provided=Buffer.from(req.headers.authorization||''),expected=Buffer.from('Bearer '+adminToken);
-    if(provided.length!==expected.length||!crypto.timingSafeEqual(provided,expected)){
+    const bearerOk=provided.length===expected.length&&crypto.timingSafeEqual(provided,expected);
+    const cookieSession=bearerOk?null:getAdminSession(req);
+    if(!bearerOk&&!cookieSession){
      const lim=adminFailLimiter(clientIp(req));
      if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
      return send(res,401,{error:'需要管理员认证'});
+    }
+    if(route==='/api/admin/auth/session'&&req.method==='GET'){
+     return send(res,200,{authenticated:true,mode:bearerOk?'bearer':'session_cookie',reviewer:cookieSession?.reviewer||null,expiresAt:cookieSession?new Date(cookieSession.expiresAt).toISOString():null});
     }
     if(!store)return send(res,503,{error:'持久存储不可用'});
     if(route.startsWith('/api/admin/measurements')){try{if(await require('./measurement-api.cjs').handleMeasurementApi({req,res,url,send,measurements:measurementStore,catalogStore:store}))return;}catch(e){return send(res,e instanceof SyntaxError?400:409,{error:'measurement_request_rejected'});}}
@@ -102,6 +133,18 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
      const database={tables:catalogDb?.tables()||[],...publication};
      if(url.searchParams.get('view')==='summary')return send(res,200,{updateService:update,database});
      return send(res,200,{updateService:update,database,jobs:(store.listJobs?.()||[]).map(j=>pick(j,['jobId','siteId','status','dueAt','finishedAt','leaseExpiresAt','error'])),proposals:(store.listProposals?.()||[]).map(p=>({...pick(p,['id','siteId','status','expectedRevision','createdAt','evidenceIds','reviewer']),patch:publicFacts(p.patch)})),checkpoints:(store.listEvidenceMetadata?.({checkpointsOnly:true})||(store.listEvidence?.()||[]).filter(e=>['verification_checkpoint','unverified_entry_candidate'].includes(e.kind))).map(e=>pick(e,['id','siteId','url','kind','observations']))});
+    }
+    if(req.method==='GET'&&route==='/api/admin/candidates'){
+     const status=url.searchParams.get('status')||undefined;
+     const pageRaw=url.searchParams.get('page');
+     if(pageRaw!==null&&(!/^\d{1,5}$/.test(pageRaw)||Number(pageRaw)<1))return send(res,400,{error:'无效分页'});
+     const page=Number(pageRaw||1),limit=50;
+     return send(res,200,{page,...store.listCandidates({status,limit,offset:(page-1)*limit})});
+    }
+    if(req.method==='POST'&&route==='/api/admin/candidates/review'){
+     let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch{return send(res,400,{error:'无效 JSON'});}
+     if(typeof input.id!=='string'||!['approve','reject'].includes(input.decision)||typeof input.reviewer!=='string'||!input.reviewer.trim())return send(res,400,{error:'需要候选ID、审核决定及审核人'});
+     return send(res,200,store.reviewCandidate(input.id,{decision:input.decision,reviewer:input.reviewer,assignSiteId:input.assignSiteId}));
     }
     if(req.method==='GET'&&route==='/api/admin/referrals')return send(res,200,{items:store.listReferrals().map(v=>pick(v,['siteId','recordId','url','disclosure','evidenceId','status','owner','verifiedAt','sourceIds'])),coverage:store.referralCoverage?.()||null});
     if(req.method==='DELETE'&&route==='/api/admin/referrals'){const siteId=url.searchParams.get('siteId');if(!siteId||siteId.length>100)return send(res,400,{error:'需要站点ID'});return send(res,200,store.deleteReferral(siteId));}
@@ -144,6 +187,14 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
      const reviewed=store.reviewProposal(input.id,{approved:input.approved,expectedRevision:input.expectedRevision,reviewer:input.reviewer});let publication;try{publication=await syncPublication();}catch{publication={status:'sync_failed',reason:'复核已保存，发布未成功；请重新同步现有资料。'};}return send(res,200,{result:pick(reviewed,['id','proposalId','siteId','status','revision']),publication});
     }
     return send(res,404,{error:'接口不存在'});
+   }
+   if(req.method==='POST'&&route==='/api/submissions'){
+    const lim=submissionLimiter(clientIp(req));
+    if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'提交过于频繁，请稍后再试'});}
+    if(!store?.submitCandidate)return send(res,503,{error:'候选提交暂不可用'});
+    let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch(error){return send(res,error.message==='请求过大'?413:400,{error:error.message==='请求过大'?'请求过大':'无效 JSON'});}
+    try{const out=store.submitCandidate({name:input.name,url:input.url,note:input.note,source:'public_submission'});return send(res,out.duplicate?200:201,out);}
+    catch(error){return send(res,400,{error:safeText(error.message).slice(0,200)});}
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return send(res,405,{error:'仅支持 GET 和 HEAD'});
    if(route==='/health')return send(res,200,{status:'ok',service:'airports-deploy',ready:!!(publicationReady()&&catalogDb?.publication()),note:'/health is liveness; use /ready for readiness'});
