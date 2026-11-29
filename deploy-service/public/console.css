@@ -1011,3 +1011,78 @@
   background: rgba(34, 197, 94, 0.14);
   color: #bbf7d0;
 }
+
+
+/* ==========================================================================
+   Admin Console UI Polish v2 — Sticky Sub-Nav, Elevated Status & Visual Depth
+   ========================================================================== */
+
+.console-nav {
+  position: sticky;
+  top: 72px;
+  z-index: 20;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme="dark"] .console-nav {
+  background: rgba(17, 24, 39, 0.86);
+}
+
+.admin-status {
+  margin: 14px 0 18px;
+  padding: 13px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  color: var(--ink);
+}
+
+.control-card {
+  transition: transform 0.16s var(--ease), border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+
+.control-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.proposal-card {
+  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+
+.proposal-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.collector-list::-webkit-scrollbar,
+#events::-webkit-scrollbar,
+.console-panel pre::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.collector-list::-webkit-scrollbar-thumb,
+#events::-webkit-scrollbar-thumb,
+.console-panel pre::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 999px;
+}
+
+.diff-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+@media (max-width: 720px) {
+  .console-nav {
+    top: 62px;
+  }
+}
