@@ -48,6 +48,8 @@
                   <option value="HKD">港币</option><option value="JPY">日元</option><option value="GBP">英镑</option><option value="TWD">新台币</option>
                 </select>
               </label>
+              <label><span>最低月流量 (GB)</span><input name="minQuotaGB" type="number" min="1" step="1" inputmode="numeric" placeholder="如 100"></label>
+              <label><span>支付方式</span><input name="payment" placeholder="如 支付宝 / USDT" maxlength="80"></label>
               <label class="plan-monthly"><input type="checkbox" name="monthlyOnly" value="1">仅看月付</label>
               <button class="plan-submit" type="submit">查找套餐</button>
             </div>

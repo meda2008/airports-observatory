@@ -2322,3 +2322,27 @@ footer:not(.site-footer) {
     font-size: 11px;
   }
 }
+
+/* Batch 1: Offer Row Direct Outbound CTA */
+.offer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.offer-visit {
+  min-height: 40px;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .offer-actions {
+    grid-area: 1 / 3 / 2 / 4;
+    justify-self: end;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
