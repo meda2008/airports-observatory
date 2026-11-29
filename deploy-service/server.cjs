@@ -26,7 +26,25 @@ function publicFacts(document={}){
  return safeFactUrls(out);
 }
 function publicSearch(data){return {...pick(data,['criterion','currency','maxMonthly','status','excludedCount','evidenceAsOf','limitations','reason','total','page','pages','snapshotId']),items:data.items.map(i=>({...pick(i,['id','name','comparison','unitPrices','matchingPlanCount','planKey','paymentSummary','refundSummary']),plan:pick(i.plan,['name','amount','currency','billingPeriod','quota','quotaReset','observedAt','restrictions','sourceIds']),link:pick(i.link,['url','type','label','disclosure','verifiedAt'])}))};}
-function createServer({store,catalogDb,controlStore,measurementStore,registry=[],baseDir,serviceProvider=makeCatalogServiceProvider({baseDir}),syncPublication=()=>catalogDb?.sync(),publicationReady=()=>true,adminToken=process.env.ADMIN_TOKEN}={}){
+function createRateLimiter({windowMs=60000,max=180,maxKeys=2000}={}){
+ const buckets=new Map();
+ return function check(key){
+  const now=Date.now();
+  let entry=buckets.get(key);
+  if(!entry||now>=entry.resetAt){
+   if(buckets.size>=maxKeys){for(const[k,v]of buckets){if(now>=v.resetAt)buckets.delete(k);}if(buckets.size>=maxKeys)buckets.delete(buckets.keys().next().value);}
+   entry={count:0,resetAt:now+windowMs};
+   buckets.set(key,entry);
+  }
+  entry.count++;
+  return {allowed:entry.count<=max,retryAfterSec:Math.max(1,Math.ceil((entry.resetAt-now)/1000))};
+ };
+}
+function createServer({store,catalogDb,controlStore,measurementStore,registry=[],baseDir,serviceProvider=makeCatalogServiceProvider({baseDir}),syncPublication=()=>catalogDb?.sync(),publicationReady=()=>true,adminToken=process.env.ADMIN_TOKEN,rateLimit={}}={}){
+ const adminFailLimiter=createRateLimiter({windowMs:rateLimit.windowMs??60000,max:rateLimit.adminAuthFailMax??20});
+ const publicApiLimiter=createRateLimiter({windowMs:rateLimit.windowMs??60000,max:rateLimit.publicApiMax??240});
+ const staticCache=new Map();
+ const clientIp=req=>req.socket?.remoteAddress||'unknown';
  const controlPlane=controlStore?require('./control-plane.cjs').createControlPlane({store,control:controlStore,catalogDb,profiles:registry,facts:publicFacts}):null;
  const catalogSearch=catalogDb&&makeNeedsSearch({rawExport:catalogDb.searchExport||catalogDb.rawExport});
  const gzip=require('node:util').promisify(require('node:zlib').gzip);
@@ -70,7 +88,11 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
    if(route.startsWith('/api/admin/')){
     if(!adminToken)return send(res,503,{error:'管理员接口未配置'});
     const provided=Buffer.from(req.headers.authorization||''),expected=Buffer.from('Bearer '+adminToken);
-    if(provided.length!==expected.length||!crypto.timingSafeEqual(provided,expected))return send(res,401,{error:'需要管理员认证'});
+    if(provided.length!==expected.length||!crypto.timingSafeEqual(provided,expected)){
+     const lim=adminFailLimiter(clientIp(req));
+     if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
+     return send(res,401,{error:'需要管理员认证'});
+    }
     if(!store)return send(res,503,{error:'持久存储不可用'});
     if(route.startsWith('/api/admin/measurements')){try{if(await require('./measurement-api.cjs').handleMeasurementApi({req,res,url,send,measurements:measurementStore,catalogStore:store}))return;}catch(e){return send(res,e instanceof SyntaxError?400:409,{error:'measurement_request_rejected'});}}
     if(controlPlane){try{if(await controlPlane.handle(req,res,url,send))return;}catch(e){return send(res,e instanceof SyntaxError?400:409,{error:safeText(e.message).slice(0,250)});}}
@@ -114,6 +136,10 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
    if(req.method!=='GET'&&req.method!=='HEAD')return send(res,405,{error:'仅支持 GET 和 HEAD'});
    if(route==='/health')return send(res,200,{status:'ok',service:'airports-deploy',ready:!!(publicationReady()&&catalogDb?.publication()),note:'/health is liveness; use /ready for readiness'});
    if(route==='/ready'){const ready=publicationReady()&&catalogDb?.publication();return send(res,ready?200:503,{status:ready?'ready':'waiting_for_publication'});}
+   if(['/api/stats','/api/catalog','/api/search','/api/changes'].includes(route)||route.startsWith('/api/airports/')){
+    const lim=publicApiLimiter(clientIp(req));
+    if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'请求过于频繁，请稍后再试'});}
+   }
    if(['/api/stats','/api/catalog'].includes(route)||route.startsWith('/api/airports/')){
     if(!catalogDb?.publication())return send(res,503,{error:'现有资料尚未导入规范数据库'});
     if(route==='/api/stats')return send(res,200,{...catalogDb.stats(),updateService:updateService()});
@@ -134,9 +160,31 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const base=serviceProvider(),service={evidenceAsOf:base.evidenceAsOf,rawExport(){const data=base.rawExport();const sites=store?.listSites?.()||[],changes=store?.listChanges?.()||[],proposals=store?.listProposals?.()||[];return {...data,catalog:data.catalog.filter(record=>!sites.length||sites.some(s=>(s.catalogId||s.recordId||s.id)===record.id)).map(record=>{const site=sites.find(s=>(s.catalogId||s.recordId||s.id)===record.id);if(!site)return record;const valid=require('../scripts/export-current-inventory.cjs').overlay(record,site,{changes:changes.map(c=>({...c,site_id:c.siteId,proposal_id:c.proposalId})),proposals:proposals.map(p=>({...p,site_id:p.siteId,expected_revision:p.expectedRevision,reviewed_at:p.reviewedAt}))});return{...record,coreInfo:valid.coreInfo};})};}};
     return send(res,200,publicSearch(makeNeedsSearch(service).search(query,verifiedReferralLinks)));
    }
-   if(route==='/api/changes')return send(res,200,{items:(store?.listChanges()||[]).map(v=>({...pick(v,['id','siteId','revision','createdAt','reviewedAt']),before:publicFacts(pick(v.before,deltaKeys(v))),after:publicFacts(pick(v.after,deltaKeys(v)))})),limitation:'仅展示已复核事实；原始页面及私有采集信息不公开。'});
+   if(route==='/api/changes'){
+    const pageRaw=url.searchParams.get('page'),limitRaw=url.searchParams.get('limit');
+    if(pageRaw!==null&&(!/^\d{1,5}$/.test(pageRaw)||Number(pageRaw)<1))return send(res,400,{error:'无效分页'});
+    if(limitRaw!==null&&(!/^\d{1,3}$/.test(limitRaw)||Number(limitRaw)<1||Number(limitRaw)>200))return send(res,400,{error:'无效每页条数'});
+    const page=Number(pageRaw||1),limit=Number(limitRaw||50);
+    const rows=store?.listChanges?.({limit:limit+1,offset:(page-1)*limit})||[];
+    const hasMore=rows.length>limit;
+    return send(res,200,{page,limit,hasMore,items:rows.slice(0,limit).map(v=>({...pick(v,['id','siteId','revision','createdAt','reviewedAt']),before:publicFacts(pick(v.before,deltaKeys(v))),after:publicFacts(pick(v.after,deltaKeys(v)))})),limitation:'仅展示已复核事实；原始页面及私有采集信息不公开。'});
+   }
    const files={'/':'index.html','/index.html':'index.html','/index.js':'index.js','/plan-conditions.js':'plan-conditions.js','/index.css':'index.css','/console':'console.html','/console.html':'console.html','/console.js':'console.js','/console.css':'console.css'};
-   if(files[route]){res.writeHead(200,{'Content-Type':route.endsWith('.js')?'text/javascript; charset=utf-8':route.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8'});res.end(fs.readFileSync(path.join(__dirname,'public',files[route])));return;}
+   if(files[route]){
+    let asset=staticCache.get(files[route]);
+    if(!asset){
+     const body=fs.readFileSync(path.join(__dirname,'public',files[route]));
+     const etag='"'+crypto.createHash('sha256').update(body).digest('hex').slice(0,16)+'"';
+     const contentType=route.endsWith('.js')?'text/javascript; charset=utf-8':route.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8';
+     const cacheControl=(route.endsWith('.js')||route.endsWith('.css'))?'public, max-age=60, must-revalidate':'no-cache';
+     asset={body,etag,contentType,cacheControl};
+     staticCache.set(files[route],asset);
+    }
+    if(req.headers['if-none-match']===asset.etag){res.writeHead(304,{'ETag':asset.etag,'Cache-Control':asset.cacheControl});res.end();return;}
+    res.writeHead(200,{'Content-Type':asset.contentType,'ETag':asset.etag,'Cache-Control':asset.cacheControl});
+    res.end(req.method==='HEAD'?undefined:asset.body);
+    return;
+   }
    send(res,404,{error:'路径不存在'});
   }catch(error){send(res,error.status===400?400:409,{error:error.status===400?error.message:'操作无法完成，请检查版本或任务状态'});}
  });return server;

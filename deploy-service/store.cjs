@@ -12,12 +12,16 @@ function createStore({filename,now=()=>Date.now()}={}){
  db.exec(`CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY,config TEXT NOT NULL,document TEXT NOT NULL DEFAULT '{}',revision INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL,due_at INTEGER NOT NULL,failures INTEGER NOT NULL DEFAULT 0,last_success_at INTEGER);
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id),due_at INTEGER NOT NULL,status TEXT NOT NULL,token TEXT,worker TEXT,lease_until INTEGER,created_at INTEGER NOT NULL,finished_at INTEGER,error TEXT,UNIQUE(site_id,due_at));
  CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created_at DESC,id);
+ CREATE INDEX IF NOT EXISTS jobs_site_status ON jobs(site_id,status);
+ CREATE INDEX IF NOT EXISTS jobs_status_due ON jobs(status,due_at,id);
  CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id),url TEXT NOT NULL,body TEXT NOT NULL,sha256 TEXT NOT NULL,kind TEXT NOT NULL,UNIQUE(site_id,url,sha256));
+ CREATE INDEX IF NOT EXISTS evidence_site_kind ON evidence(site_id,kind);
  CREATE TABLE IF NOT EXISTS observations(id TEXT PRIMARY KEY,evidence_id TEXT NOT NULL REFERENCES evidence(id),job_id TEXT REFERENCES jobs(id),observed_at TEXT NOT NULL,UNIQUE(evidence_id,job_id,observed_at));
  CREATE INDEX IF NOT EXISTS observation_job ON observations(job_id);
  CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id),job_id TEXT REFERENCES jobs(id),patch TEXT NOT NULL,evidence_ids TEXT NOT NULL,expected_revision INTEGER NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL,reviewed_at INTEGER,reviewer TEXT);
  CREATE INDEX IF NOT EXISTS proposals_review_order ON proposals((status='pending') DESC,created_at DESC,id);
  CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id),proposal_id TEXT NOT NULL UNIQUE REFERENCES proposals(id),revision INTEGER NOT NULL,before_json TEXT NOT NULL,after_json TEXT NOT NULL,patch TEXT NOT NULL,created_at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS changes_created ON changes(created_at DESC,id);
  CREATE TABLE IF NOT EXISTS referrals(site_id TEXT PRIMARY KEY REFERENCES sites(id),url TEXT NOT NULL,disclosure TEXT NOT NULL,updated_at INTEGER NOT NULL,evidence_id TEXT REFERENCES evidence(id));`);
  // Upgrade prior local databases without promoting legacy links to verified status.
  if(!db.prepare('PRAGMA table_info(referrals)').all().some(c=>c.name==='evidence_id'))db.exec('ALTER TABLE referrals ADD COLUMN evidence_id TEXT REFERENCES evidence(id)');
@@ -42,7 +46,7 @@ function createStore({filename,now=()=>Date.now()}={}){
  const preserveSchedule=job?.collection_scope==='public_references'||parse(run?.capabilities_json)?.dataBasis?.status==='retained_reparse';db.prepare('UPDATE proposals SET status=?,reviewed_at=?,reviewer=? WHERE id=?').run(approved?'approved':'rejected',at,reviewer,id);if(approved){const after={...s.document,...parse(p.patch)};if(preserveSchedule)db.prepare('UPDATE sites SET document=?,revision=revision+1 WHERE id=?').run(json(after),p.site_id);else db.prepare('UPDATE sites SET document=?,revision=revision+1,failures=0,last_success_at=?,due_at=? WHERE id=?').run(json(after),at,at+WEEK,p.site_id);db.prepare('INSERT INTO changes(id,site_id,proposal_id,revision,before_json,after_json,patch,created_at) VALUES(?,?,?,?,?,?,?,?)').run(crypto.randomUUID(),p.site_id,id,s.revision+1,json(s.document),json(after),p.patch,at);}else if(!preserveSchedule)db.prepare('UPDATE sites SET due_at=? WHERE id=?').run(at+3600000,p.site_id);if(p.job_id&&!db.prepare("SELECT id FROM proposals WHERE job_id=? AND status='pending'").get(p.job_id))db.prepare("UPDATE jobs SET status=? WHERE id=? AND status='awaiting_semantic_review'").run(approved?'completed':'review_rejected',p.job_id);return getSite(p.site_id);});}
  function listJobs({limit=-1,offset=0}={}){return db.prepare('SELECT * FROM jobs ORDER BY created_at DESC,id LIMIT ? OFFSET ?').all(limit,offset).map(jobRow);}
  function listSites(){return db.prepare('SELECT * FROM sites ORDER BY id').all().map(siteRow);}
- function listChanges(){return db.prepare('SELECT * FROM changes ORDER BY created_at DESC,id').all().map(r=>({id:r.id,siteId:r.site_id,recordId:r.site_id,proposalId:r.proposal_id,revision:r.revision,before:parse(r.before_json),after:parse(r.after_json),patch:parse(r.patch),createdAt:iso(r.created_at)}));}
+ function listChanges({limit=-1,offset=0}={}){return db.prepare('SELECT * FROM changes ORDER BY created_at DESC,id LIMIT ? OFFSET ?').all(limit,offset).map(r=>({id:r.id,siteId:r.site_id,recordId:r.site_id,proposalId:r.proposal_id,revision:r.revision,before:parse(r.before_json),after:parse(r.after_json),patch:parse(r.patch),createdAt:iso(r.created_at)}));}
  const readEvidence=db.prepare('SELECT * FROM evidence WHERE id=?');
  const readObservations=db.prepare('SELECT job_id AS jobId,observed_at AS observedAt FROM observations WHERE evidence_id=? ORDER BY observed_at');
  function getEvidence(id){const row=readEvidence.get(id);return row?{...row,siteId:row.site_id,observations:readObservations.all(id)}:null;}
