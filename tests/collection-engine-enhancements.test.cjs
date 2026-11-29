@@ -12,6 +12,10 @@ test('collection.cjs runDir rejects undefined and invalid run IDs cleanly', () =
   assert.match(runDir('run_2026-11-28'), /run_2026-11-28$/);
 });
 
+test('collection-engine classify detects WAF CAPTCHA redirect URLs as needs_human_verification', () => {
+  assert.equal(E.classify({url: 'https://example.org/WAF/VERIFY/CAPTCHA?from=%2F', text: ''}), 'needs_human_verification');
+});
+
 test('collection-engine extract supports multi-char symbols, suffixed prices, billing cycles and extended payments while keeping ambiguous symbols null', () => {
   const s = {
     capturedAt: '2026-11-28T00:00:00Z',
