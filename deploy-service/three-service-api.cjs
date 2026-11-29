@@ -30,9 +30,17 @@ function createThreeServiceApi({filename,adminToken,internalToken,root=path.reso
    else if(typeof error?.code==='string'&&error.code)details.workerCode=error.code.slice(0,64);
    if(typeof error?.workerName==='string'&&error.workerName)details.workerName=error.workerName.slice(0,64);
    try{store.setServiceHeartbeat('publisher',{status:'error',details});}catch{}
+   void opsAlerter.notify('publication_worker_unavailable',{severity:'critical',title:'资料发布同步失败',detail:details.workerCode||'publication_worker_unavailable'});
   }finally{publicationInFlight=false;}
  }
+ const opsAlerter=require('./ops-alerts.cjs').createOpsAlerter();
  const publicationTimer=setInterval(reconcilePublication,30000);publicationTimer.unref?.();
+ function tickWeeklySchedule(){
+  if(Date.now()-lastSchedule<30000)return;
+  try{control.reconcileResolvedCheckpoints();control.reconcileVerifiedCheckpoints();control.tickWeekly();lastSchedule=Date.now();}catch{}
+  try{const cov=store.referralCoverage?.();if(cov?.originMismatchCount>0)void opsAlerter.notify('referral_origin_mismatch',{severity:'warning',title:'推荐链接域名失配',detail:cov.mismatchedSites.map(s=>s.siteId).join(',')});}catch{}
+ }
+ const scheduleTimer=setInterval(tickWeeklySchedule,60000);scheduleTimer.unref?.();
  let completenessDb=null,cachedSourceProfiles=null;
  function getCompletenessDb(){if(!completenessDb)completenessDb=new(require('node:sqlite').DatabaseSync)(filename,{readOnly:true});return completenessDb;}
  function resetCompletenessDb(){if(completenessDb){try{completenessDb.close();}catch{}completenessDb=null;}}
@@ -52,7 +60,7 @@ function createThreeServiceApi({filename,adminToken,internalToken,root=path.reso
   assistpoll:()=>assistance.poll(),
   assistlost:x=>assistance.contextLost(x),
   assistcommit(x){let state=assistance.commit(x);if(state.status==='ready'&&state.sessionSaved&&!state.collectionJobId){const p=control.getProfile('A016');if(p.revision!==state.profileRevision||!require('./amy-service-session.cjs').configured(p.config))throw Error('assist_profile_changed');state=assistance.markCollection(state.id,control.enqueue({siteId:'A016',purpose:'validation',actor:'amy_same_service_resume_'+state.id}));}return state;},
-  control(){if(Date.now()-lastSchedule>=30000){control.reconcileResolvedCheckpoints();control.reconcileVerifiedCheckpoints();control.tickWeekly();lastSchedule=Date.now();}return control.getControl();},
+  control(){tickWeeklySchedule();return control.getControl();},
   claim(x){
    const settings=control.getControl();if(!settings.engineEnabled||settings.executionMode!=='standalone')return{job:null,prior:null};
    const ids=x.pendingJobIds??[];
@@ -141,7 +149,7 @@ function createThreeServiceApi({filename,adminToken,internalToken,root=path.reso
    send([400,413].includes(error?.status)?error.status:409,{ok:false,error:'internal_request_rejected'});
   }
  });
- server.on('close',()=>{clearInterval(publicationTimer);resetCompletenessDb();void publisher.close();assistance.close();discovery.close();measurements.close();control.close();catalogDb.close();store.close();});
+ server.on('close',()=>{clearInterval(publicationTimer);clearInterval(scheduleTimer);resetCompletenessDb();void publisher.close();assistance.close();discovery.close();measurements.close();control.close();catalogDb.close();store.close();});
  // Match the existing close callback contract: callers may remove the SQLite
  // files as soon as it fires, including on Windows where open handles block removal.
  const closeServer=server.close.bind(server);

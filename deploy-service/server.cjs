@@ -121,13 +121,25 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
      }
      return send(res,200,{items:store.listProposals().map(v=>({...pick(v,['id','proposalId','siteId','status','expectedRevision','createdAt','evidenceIds']),patch:publicFacts(v.patch)}))});
     }
-    if(req.method==='POST'&&['/api/admin/run','/api/admin/review','/api/admin/referrals','/api/admin/sync'].includes(route)){
+    if(req.method==='POST'&&['/api/admin/run','/api/admin/review','/api/admin/review/batch','/api/admin/referrals','/api/admin/sync'].includes(route)){
      let input;
      try{input=await readJsonObject(req,{maxBytes:16384});}
      catch(error){return send(res,error.message==='请求过大'?413:400,{error:error.message==='请求过大'?'请求过大':'无效 JSON'});}
      if(route.endsWith('/sync')){if(!catalogDb)return send(res,503,{error:'规范数据库未配置'});return send(res,200,{result:await syncPublication(),updateService:updateService()});}
      if(route.endsWith('/referrals')){if(input.owner!=='user')return send(res,400,{error:'须明确确认推荐链接属于用户本人账号'});if(['siteId','url','disclosure','evidenceId'].some(k=>typeof input[k]!=='string'||!input[k].trim()||input[k].length>2000))return send(res,400,{error:'需要站点ID、完整推荐链接、利益披露及证据ID'});store.setReferral(pick(input,['siteId','url','disclosure','evidenceId']));return send(res,200,{status:'verified_user_referral'});}
      if(route.endsWith('/run')){if(input.publicReferencesOnly!==undefined&&typeof input.publicReferencesOnly!=='boolean'||input.publicReferencesOnly===true&&!input.siteId)return send(res,400,{error:'Explicit site and boolean public-reference scope required'});if(input.siteId!==undefined&&(typeof input.siteId!=='string'||input.siteId.length>100))return send(res,400,{error:'无效站点'});return send(res,202,{status:'queued',result:controlStore?(input.siteId?controlStore.enqueue({siteId:input.siteId,purpose:'collection',collectionScope:input.publicReferencesOnly===true?'public_references':'official',actor:'admin_run_api'}):controlStore.tickWeekly()):store.enqueueDue({siteId:input.siteId})});}
+     if(route==='/api/admin/review/batch'){
+      if(!Array.isArray(input.items)||!input.items.length||input.items.length>50||typeof input.approved!=='boolean'||typeof input.reviewer!=='string'||!input.reviewer.trim()||input.reviewer.length>100)return send(res,400,{error:'需要 1–50 条提案列表、复核决定及复核人'});
+      const results=[];let anyApproved=false;
+      for(const item of input.items){
+       if(!item||typeof item.id!=='string'||!Number.isSafeInteger(item.expectedRevision)){results.push({id:item?.id||null,ok:false,error:'invalid_item'});continue;}
+       try{const reviewed=store.reviewProposal(item.id,{approved:input.approved,expectedRevision:item.expectedRevision,reviewer:input.reviewer});if(input.approved)anyApproved=true;results.push({id:item.id,ok:true,siteId:reviewed.id,revision:reviewed.revision});}
+       catch(err){results.push({id:item.id,ok:false,error:safeText(err.message).slice(0,120)});}
+      }
+      let publication=null;
+      if(anyApproved){try{publication=await syncPublication();}catch{publication={status:'sync_failed',reason:'复核已保存，发布未成功；请重新同步现有资料。'};}}
+      return send(res,200,{results,approvedCount:results.filter(r=>r.ok).length,failedCount:results.filter(r=>!r.ok).length,publication});
+     }
      if(typeof input.id!=='string'||typeof input.approved!=='boolean'||!Number.isSafeInteger(input.expectedRevision)||typeof input.reviewer!=='string'||!input.reviewer.trim()||input.reviewer.length>100)return send(res,400,{error:'需要提案ID、复核决定、版本及复核人'});
      const reviewed=store.reviewProposal(input.id,{approved:input.approved,expectedRevision:input.expectedRevision,reviewer:input.reviewer});let publication;try{publication=await syncPublication();}catch{publication={status:'sync_failed',reason:'复核已保存，发布未成功；请重新同步现有资料。'};}return send(res,200,{result:pick(reviewed,['id','proposalId','siteId','status','revision']),publication});
     }
