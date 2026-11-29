@@ -402,6 +402,23 @@ $('#collector-config').addEventListener('submit', e => { e.preventDefault(); try
 $('#reset-config').addEventListener('click', () => { const latest = collectors.find(c => c.siteId === selectedId); if (latest) selectCollector(latest); else fail('当前列表没有此站点，请清空搜索并刷新后还原。'); });
 $('#toggle-site').addEventListener('click', () => { if (dirty) { fail('请先保存或还原当前配置草稿，再切换站点启停。'); return; } if (draft) saveConfig({ ...draft.config, enabled: !(draft.enabled ?? draft.config?.enabled) }, '站点启停配置已保存。'); });
 $('#validate-site').addEventListener('click', async () => { if (dirty) { fail('请先保存或还原草稿；验证使用已保存的配置版本。'); return; } if (!draft || editorBusy) return; editorBusy = true; setEditorBusy(true); const epoch = session; try { const d = await mutate('/api/admin/collectors/' + encodeURIComponent(selectedId) + '/validate', {}, '单站验证请求已提交，等待执行端领取。'); if (epoch === session && d) $('#admin-status').textContent = `${d.existing ? '已有验证任务' : '验证任务已排队'}：${show(d.jobId)} · ${show(d.status)}`; } catch (e) { if (epoch === session) fail('验证未排队：' + e.message); } finally { if (epoch === session) { editorBusy = false; setEditorBusy(false); } } });
+$('#batch-approve-proposals')?.addEventListener('click', async () => {
+  const b = $('#batch-approve-proposals'), epoch = session;
+  const ready = [...proposalDetails.entries()].map(([id, detail]) => ({id, expectedRevision: detail.expectedRevision})).filter(x => Number.isSafeInteger(x.expectedRevision));
+  if (!ready.length) { fail('请先点击至少一条待复核提案的“查看旧值与新值”核对差异'); return; }
+  b.disabled = true;
+  try {
+    const reviewer = actor();
+    const d = await api('/api/admin/review/batch', {items: ready, approved: true, reviewer});
+    if (epoch !== session) return;
+    for (const r of list(d.results)) if (r.ok) proposalDetails.delete(r.id);
+    const msg = `批量复核完成：成功 ${d.approvedCount || 0} 条，失败 ${d.failedCount || 0} 条`;
+    record(msg, (d.failedCount || 0) > 0);
+    $('#admin-status').textContent = msg;
+    await load(false);
+  } catch (e) { if (epoch === session) fail('批量批准失败：' + e.message); }
+  finally { if (epoch === session) b.disabled = false; }
+});
 $('#sync').addEventListener('click', async () => { const b = $('#sync'), epoch = session; b.disabled = true; try { const d = await api('/api/admin/sync', {}); record('同步现存资料成功' + (d.result?.snapshotId ? ' · ' + d.result.snapshotId : '')); for (const key of endpointErrors.keys()) if (key.startsWith('提案发布 ')) endpointErrors.delete(key); await load(false); $('#admin-status').textContent = '现存资料同步已完成。'; } catch (e) { if (epoch === session) fail('同步失败：' + e.message); } finally { if (epoch === session) b.disabled = false; } });
 async function referrals() { const epoch = session; try { const d = await api('/api/admin/referrals'); const nodes = []; if (d.coverage) { nodes.push(facts(d.coverage, [['totalSites', '启用站点数'], ['boundCount', '已绑定推荐链接'], ['missingCount', '尚未绑定'], ['originMismatchCount', '域名失配告警']])); if (list(d.coverage.mismatchedSites).length) nodes.push(raw(d.coverage.mismatchedSites, '域名失配站点清单')); if (list(d.coverage.missingSites).length) nodes.push(raw(d.coverage.missingSites, '未绑定推荐链接站点')); } nodes.push(raw(d.items ?? d, '已核验推荐链接完整记录')); $('#referral-results').replaceChildren(...nodes); record('读取已核验推荐链接'); } catch (e) { if (epoch === session) fail('读取推荐链接失败：' + e.message); } }
 $('#referral-list').addEventListener('click', referrals);
