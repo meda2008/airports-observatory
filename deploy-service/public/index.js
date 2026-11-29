@@ -712,7 +712,18 @@ function offerRow(item, currency) {
     updatePlanSelection();
   });
   visiblePlanToggles.push({button: toggle, row, key: item.planKey});
-  row.append(identity, total, offerMetric('每 GB', price.perGB), offerMetric('日均', price.daily), toggle);
+  const actions = el('div', null, 'offer-actions');
+  if (item.link?.url) {
+    const isRef = item.link.type === 'verified_user_referral';
+    const visit = outLink(item.link.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef);
+    if (visit.tagName === 'A') {
+      visit.className = 'button offer-visit';
+      if (isRef && item.link.disclosure) visit.title = item.link.disclosure;
+      actions.append(visit);
+    }
+  }
+  actions.append(toggle);
+  row.append(identity, total, offerMetric('每 GB', price.perGB), offerMetric('日均', price.daily), actions);
   return row;
 }
 
@@ -775,6 +786,9 @@ function renderPlanComparison() {
     return {
       ...offerPrices(item, currency),
       quota: item.plan?.quota || '暂无数据',
+      payment: item.paymentSummary || '详见详情页',
+      refund: item.refundSummary || '详见详情页',
+      link: item.link || null,
       currency,
       monthlyNum: Number.isFinite(item.comparison?.monthlyAmount) ? item.comparison.monthlyAmount : (Number.isFinite(item.plan?.amount) ? item.plan.amount : null),
       perGBNum: Number.isFinite(prices?.costPerGB) && prices.costPerGB > 0 ? prices.costPerGB : null,
@@ -796,7 +810,9 @@ function renderPlanComparison() {
     ['套餐价', 'original', 'monthlyNum', bestMonthly],
     ['流量', 'quota', null, null],
     ['每 GB', 'perGB', 'perGBNum', bestPerGB],
-    ['日均', 'daily', 'dailyNum', bestDaily]
+    ['日均', 'daily', 'dailyNum', bestDaily],
+    ['支付方式', 'payment', null, null],
+    ['退款说明', 'refund', null, null]
   ]) {
     const row = el('tr');
     const th = el('th', label);
@@ -812,6 +828,19 @@ function renderPlanComparison() {
     }
     body.append(row);
   }
+  const linkRow = el('tr');
+  const linkTh = el('th', '直达入口');
+  linkTh.scope = 'row';
+  linkRow.append(linkTh);
+  for (const offer of offers) {
+    const cell = el('td');
+    const isRef = offer.link?.type === 'verified_user_referral';
+    const go = outLink(offer.link?.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef);
+    if (go.tagName === 'A') go.className = 'button offer-visit';
+    cell.append(go);
+    linkRow.append(cell);
+  }
+  body.append(linkRow);
   table.append(header, body);
   $('#plan-comparison-content').replaceChildren(table);
 }

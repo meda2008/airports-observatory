@@ -86,6 +86,23 @@ function createStore({filename,now=()=>Date.now()}={}){
  function getProposal(id){const row=db.prepare('SELECT * FROM proposals WHERE id=?').get(id);return row?proposalRow(row):null;}
  function setReferral({siteId,url,disclosure,evidenceId}={}){const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||typeof disclosure!=='string'||!disclosure.trim()||!evidenceId)throw Error('HTTPS referral, disclosure and evidence required');return tx(()=>{const site=getSite(siteId);if(!site?.config.entryUrl||u.origin!==new URL(site.config.entryUrl).origin)throw Error('Referral origin mismatch');const evidence=db.prepare('SELECT * FROM evidence WHERE id=? AND site_id=?').get(evidenceId,siteId);if(!evidence||evidence.kind!=='authorized_account_page'||!evidence.body.includes(url))throw Error('Referral URL absent from bound evidence');if(new URL(evidence.url).origin!==u.origin)throw Error('Referral evidence origin mismatch');db.prepare('INSERT INTO referrals(site_id,url,disclosure,updated_at,evidence_id) VALUES(?,?,?,?,?) ON CONFLICT(site_id) DO UPDATE SET url=excluded.url,disclosure=excluded.disclosure,updated_at=excluded.updated_at,evidence_id=excluded.evidence_id').run(siteId,url,disclosure,now(),evidenceId);return listReferrals().find(r=>r.siteId===siteId);});}
  const listReferrals=()=>db.prepare('SELECT * FROM referrals ORDER BY site_id').all().map(r=>({recordId:r.site_id,siteId:r.site_id,url:r.url,disclosure:r.disclosure,evidenceId:r.evidence_id,sourceIds:r.evidence_id?[r.evidence_id]:[],owner:r.evidence_id?'user':null,status:r.evidence_id?'verified_user_referral':'unverified_legacy',verifiedAt:r.evidence_id?iso(r.updated_at):null,updatedAt:iso(r.updated_at)}));
- return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,listReferrals,close:()=>db.close()};
+ function deleteReferral(siteId){if(typeof siteId!=='string'||!siteId.trim())throw Error('Site id required');return tx(()=>{const info=db.prepare('DELETE FROM referrals WHERE site_id=?').run(siteId.trim());return {siteId:siteId.trim(),deleted:info.changes>0};});}
+ function referralCoverage(){
+  const sites=listSites().filter(s=>s.enabled!==false);
+  const refs=new Map(listReferrals().map(r=>[r.siteId,r]));
+  const missingSites=[],mismatchedSites=[];
+  let boundCount=0;
+  for(const s of sites){
+   const ref=refs.get(s.id);
+   if(!ref||ref.status!=='verified_user_referral'){missingSites.push({siteId:s.id,entryUrl:s.config?.entryUrl||null});continue;}
+   let entryOrigin=null,refOrigin=null;
+   try{if(s.config?.entryUrl)entryOrigin=new URL(s.config.entryUrl).origin;}catch{}
+   try{refOrigin=new URL(ref.url).origin;}catch{}
+   if(entryOrigin&&refOrigin&&entryOrigin!==refOrigin){mismatchedSites.push({siteId:s.id,entryOrigin,referralOrigin:refOrigin,url:ref.url});continue;}
+   boundCount++;
+  }
+  return {totalSites:sites.length,boundCount,missingCount:missingSites.length,originMismatchCount:mismatchedSites.length,missingSites,mismatchedSites};
+ }
+ return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,close:()=>db.close()};
 }
 module.exports={createStore,WEEK,performanceSourceIds};
