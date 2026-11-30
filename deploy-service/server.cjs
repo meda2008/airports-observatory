@@ -148,12 +148,40 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     }
     if(req.method==='GET'&&route==='/api/admin/referrals')return send(res,200,{items:store.listReferrals().map(v=>pick(v,['siteId','recordId','url','disclosure','evidenceId','status','owner','verifiedAt','sourceIds'])),coverage:store.referralCoverage?.()||null});
     if(req.method==='DELETE'&&route==='/api/admin/referrals'){const siteId=url.searchParams.get('siteId');if(!siteId||siteId.length>100)return send(res,400,{error:'需要站点ID'});return send(res,200,store.deleteReferral(siteId));}
+    if(req.method==='GET'&&route==='/api/admin/referrals/stats'){
+     const daysRaw=url.searchParams.get('days');
+     const days=daysRaw&&/^\d{1,3}$/.test(daysRaw)?Number(daysRaw):30;
+     return send(res,200,store.listOutboundClickStats({days}));
+    }
+    if(req.method==='POST'&&route==='/api/admin/referrals/extract'){
+     let input={};try{input=await readJsonObject(req,{maxBytes:4096});}catch{}
+     return send(res,200,store.admitCollectedReferrals({siteId:typeof input.siteId==='string'?input.siteId:null,disclosure:typeof input.disclosure==='string'&&input.disclosure.trim()?input.disclosure.trim():undefined}));
+    }
+    if(req.method==='POST'&&route==='/api/admin/referrals/batch'){
+     let input;try{input=await readJsonObject(req,{maxBytes:65536});}catch{return send(res,400,{error:'无效 JSON'});}
+     if(!Array.isArray(input.items)||!input.items.length||input.items.length>100)return send(res,400,{error:'需要 1–100 条推荐链接'});
+     return send(res,200,store.batchSetReferrals(input.items));
+    }
+    if(req.method==='POST'&&route==='/api/admin/referrals/check'){
+     const refs=store.listReferrals().filter(r=>r.status==='verified_user_referral');
+     const report=await require('../lib/referral-health.cjs').checkAllReferrals(refs);
+     return send(res,200,report);
+    }
+    if(req.method==='POST'&&route==='/api/admin/review/auto-low-risk'){
+     let input={};try{input=await readJsonObject(req,{maxBytes:4096});}catch{}
+     const pct=Number.isFinite(Number(input.maxPriceDeltaPct))&&Number(input.maxPriceDeltaPct)>=0&&Number(input.maxPriceDeltaPct)<=0.2?Number(input.maxPriceDeltaPct):0.05;
+     const reviewer=typeof input.reviewer==='string'&&input.reviewer.trim()?input.reviewer.trim().slice(0,100):'auto_low_risk_policy';
+     const out=store.autoApproveLowRiskProposals({maxPriceDeltaPct:pct,reviewer});
+     let publication=null;
+     if(out.approvedCount>0){try{publication=await syncPublication();}catch{publication={status:'sync_failed'};}}
+     return send(res,200,{...out,publication});
+    }
     if(req.method==='GET'&&route==='/api/admin/evidence'){const id=url.searchParams.get('id');if(!id||id.length>200)return send(res,400,{error:'需要证据ID'});const evidence=store.getEvidence?store.getEvidence(id):store.listEvidence().find(item=>item.id===id),body=safeText(evidence?.body);return evidence?send(res,200,{item:{...pick(evidence,['id','siteId','url','sha256','kind','observations']),body,bodyRedacted:body!==evidence.body,sha256Basis:'original_retained_body',captureMetadata:controlStore?.listCaptureMetadata?.(id)||[]}}):send(res,404,{error:'证据不存在'});}
     if(req.method==='GET'&&route==='/api/admin/jobs'){
      const value=url.searchParams.get('page');
      if(value!==null&&(!/^\d{1,5}$/.test(value)||Number(value)<1))return send(res,400,{error:'无效分页'});
-     const page=Number(value),limit=50,rows=store.listJobs(page?{limit:limit+1,offset:(page-1)*limit}:undefined);
-     return send(res,200,{...(page?{page,hasMore:rows.length>limit}:{}),items:(page?rows.slice(0,limit):rows).map(v=>({...pick(v,['id','jobId','siteId','status','createdAt','dueAt','finishedAt','leaseExpiresAt','purpose','profileRevision','cancelRequested']),blockedReason:v.error?'collector_blocked_or_failed':null}))});
+     const page=Number(value),limit=page?50:200,rows=store.listJobs({limit:limit+1,offset:page?(page-1)*limit:0});
+     return send(res,200,{...(page?{page,hasMore:rows.length>limit}:{truncated:rows.length>limit}),items:rows.slice(0,limit).map(v=>({...pick(v,['id','jobId','siteId','status','createdAt','dueAt','finishedAt','leaseExpiresAt','purpose','profileRevision','cancelRequested']),blockedReason:v.error?'collector_blocked_or_failed':null}))});
     }
     if(req.method==='GET'&&route==='/api/admin/proposals'){
      const value=url.searchParams.get('page');
@@ -162,7 +190,8 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
       const page=Number(value),limit=50,rows=store.listProposalSummaries({limit:limit+1,offset:(page-1)*limit});
       return send(res,200,{page,hasMore:rows.length>limit,items:rows.slice(0,limit)});
      }
-     return send(res,200,{items:store.listProposals().map(v=>({...pick(v,['id','proposalId','siteId','status','expectedRevision','createdAt','evidenceIds']),patch:publicFacts(v.patch)}))});
+     const allProposals=store.listProposals(),capped=allProposals.slice(0,200);
+     return send(res,200,{truncated:allProposals.length>200,items:capped.map(v=>({...pick(v,['id','proposalId','siteId','status','expectedRevision','createdAt','evidenceIds']),patch:publicFacts(v.patch)}))});
     }
     if(req.method==='POST'&&['/api/admin/run','/api/admin/review','/api/admin/review/batch','/api/admin/referrals','/api/admin/sync'].includes(route)){
      let input;
@@ -197,6 +226,19 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     catch(error){return send(res,400,{error:safeText(error.message).slice(0,200)});}
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return send(res,405,{error:'仅支持 GET 和 HEAD'});
+   if(/^\/go\/A\d{3}$/.test(route)){
+    const siteId=route.slice('/go/'.length);
+    const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
+    let record=catalogDb?.detail?.(siteId,{facts:publicFacts})?.item||null;
+    if(!record){const s=store?.getSite?.(siteId);if(s)record={id:s.id,officialUrl:s.config?.entryUrl,coreInfo:{website:{url:s.config?.entryUrl}}};}
+    if(!record)return send(res,404,{error:'记录不存在'});
+    const target=require('../lib/needs-search.cjs').outbound(record,verifiedReferralLinks);
+    if(!target?.url)return send(res,404,{error:'暂无可用入口'});
+    try{store?.recordOutboundClick?.({siteId,linkType:target.type});}catch{}
+    res.writeHead(302,{Location:target.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
+    res.end();
+    return;
+   }
    if(route==='/health')return send(res,200,{status:'ok',service:'airports-deploy',ready:!!(publicationReady()&&catalogDb?.publication()),note:'/health is liveness; use /ready for readiness'});
    if(route==='/ready'){const ready=publicationReady()&&catalogDb?.publication();return send(res,ready?200:503,{status:ready?'ready':'waiting_for_publication'});}
    if(['/api/stats','/api/catalog','/api/search','/api/changes'].includes(route)||route.startsWith('/api/airports/')){

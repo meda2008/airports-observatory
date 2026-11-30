@@ -24,7 +24,8 @@ function createStore({filename,now=()=>Date.now()}={}){
  CREATE INDEX IF NOT EXISTS changes_created ON changes(created_at DESC,id);
  CREATE TABLE IF NOT EXISTS referrals(site_id TEXT PRIMARY KEY REFERENCES sites(id),url TEXT NOT NULL,disclosure TEXT NOT NULL,updated_at INTEGER NOT NULL,evidence_id TEXT REFERENCES evidence(id));
  CREATE TABLE IF NOT EXISTS candidate_airports(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,hostname TEXT NOT NULL UNIQUE,source TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',assigned_site_id TEXT,submitted_at TEXT NOT NULL,reviewed_at TEXT,reviewer TEXT);
- CREATE INDEX IF NOT EXISTS candidate_airports_status ON candidate_airports(status,submitted_at DESC);`);
+ CREATE INDEX IF NOT EXISTS candidate_airports_status ON candidate_airports(status,submitted_at DESC);
+ CREATE TABLE IF NOT EXISTS outbound_clicks(site_id TEXT NOT NULL,link_type TEXT NOT NULL,day TEXT NOT NULL,clicks INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(site_id,link_type,day));`);
  // Upgrade prior local databases without promoting legacy links to verified status.
  if(!db.prepare('PRAGMA table_info(referrals)').all().some(c=>c.name==='evidence_id'))db.exec('ALTER TABLE referrals ADD COLUMN evidence_id TEXT REFERENCES evidence(id)');
  db.exec('CREATE TABLE IF NOT EXISTS service_heartbeats(name TEXT PRIMARY KEY,status TEXT NOT NULL,details_json TEXT NOT NULL,updated_at TEXT NOT NULL)');
@@ -167,6 +168,76 @@ function createStore({filename,now=()=>Date.now()}={}){
    return {candidate:{id:row.id,name:row.name,url:row.url,hostname:row.hostname,status:'approved',assignedSiteId:siteId,reviewedAt:at,reviewer:rev},site:getSite(siteId)};
   });
  }
- return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,submitCandidate,listCandidates,reviewCandidate,close:()=>db.close()};
+ function recordOutboundClick({siteId,linkType='official_fallback'}={}){
+  if(typeof siteId!=='string'||!/^A\d{3}$/.test(siteId))return;
+  const day=iso(now()).slice(0,10),type=String(linkType||'official_fallback').slice(0,40);
+  db.prepare('INSERT INTO outbound_clicks(site_id,link_type,day,clicks) VALUES(?,?,?,1) ON CONFLICT(site_id,link_type,day) DO UPDATE SET clicks=clicks+1').run(siteId,type,day);
+ }
+ function listOutboundClickStats({days=30}={}){
+  const since=iso(now()-Math.max(1,Math.min(365,Number(days)||30))*86400000).slice(0,10);
+  const bySite=db.prepare('SELECT site_id AS siteId,link_type AS linkType,sum(clicks) AS clicks FROM outbound_clicks WHERE day>=? GROUP BY site_id,link_type ORDER BY clicks DESC,site_id').all(since);
+  const byDay=db.prepare('SELECT day,sum(clicks) AS clicks FROM outbound_clicks WHERE day>=? GROUP BY day ORDER BY day DESC').all(since);
+  const totalClicks=bySite.reduce((s,r)=>s+Number(r.clicks||0),0);
+  return {days:Math.max(1,Math.min(365,Number(days)||30)),since,totalClicks,bySite,byDay};
+ }
+ function admitCollectedReferrals({siteId=null,disclosure='用户推荐链接：通过该链接注册可能给予维护者权益'}={}){
+  const {extractPrimaryReferralUrl}=require('../lib/referral-extractor.cjs');
+  const rows=siteId
+   ?db.prepare("SELECT id,site_id,url,body FROM evidence WHERE kind='authorized_account_page' AND site_id=? ORDER BY rowid DESC").all(siteId)
+   :db.prepare("SELECT id,site_id,url,body FROM evidence WHERE kind='authorized_account_page' ORDER BY rowid DESC").all();
+  const seen=new Set(),bound=[],skipped=[];
+  for(const ev of rows){
+   if(seen.has(ev.site_id))continue;
+   const site=getSite(ev.site_id);
+   if(!site?.config?.entryUrl){skipped.push({siteId:ev.site_id,reason:'missing_entry_url'});continue;}
+   const found=extractPrimaryReferralUrl({body:ev.body,siteOrigin:site.config.entryUrl});
+   if(!found){skipped.push({siteId:ev.site_id,evidenceId:ev.id,reason:'no_same_origin_referral_found'});continue;}
+   seen.add(ev.site_id);
+   try{
+    const saved=setReferral({siteId:ev.site_id,url:found,disclosure,evidenceId:ev.id});
+    bound.push(saved);
+   }catch(err){skipped.push({siteId:ev.site_id,evidenceId:ev.id,reason:err.message});}
+  }
+  return {boundCount:bound.length,skippedCount:skipped.length,bound,skipped};
+ }
+ function batchSetReferrals(items=[]){
+  if(!Array.isArray(items)||!items.length||items.length>100)throw Error('需要 1–100 条推荐链接记录');
+  const results=[];
+  for(const item of items){
+   try{const saved=setReferral(item);results.push({siteId:item?.siteId||null,ok:true,referral:saved});}
+   catch(err){results.push({siteId:item?.siteId||null,ok:false,error:err.message});}
+  }
+  return {savedCount:results.filter(r=>r.ok).length,failedCount:results.filter(r=>!r.ok).length,results};
+ }
+ function isLowRiskPricingPatch(beforeDoc={},patch={},maxPriceDeltaPct=0.05){
+  const keys=Object.keys(patch||{});
+  if(!keys.length||keys.some(k=>k!=='pricing'))return false;
+  const oldPlans=Array.isArray(beforeDoc?.pricing?.plans)?beforeDoc.pricing.plans:[];
+  const newPlans=Array.isArray(patch?.pricing?.plans)?patch.pricing.plans:[];
+  if(!oldPlans.length||oldPlans.length!==newPlans.length)return false;
+  const oldByKey=new Map(oldPlans.map(p=>[(p.name||'')+'|'+(p.billingPeriod||'')+'|'+(p.currency||''),p]));
+  for(const np of newPlans){
+   const op=oldByKey.get((np.name||'')+'|'+(np.billingPeriod||'')+'|'+(np.currency||''));
+   if(!op||!Number.isFinite(op.amount)||!Number.isFinite(np.amount)||op.amount<=0)return false;
+   if(Math.abs(np.amount-op.amount)/op.amount>maxPriceDeltaPct)return false;
+   if((op.quota||'')!==(np.quota||''))return false;
+  }
+  return true;
+ }
+ function autoApproveLowRiskProposals({maxPriceDeltaPct=0.05,reviewer='auto_low_risk_policy'}={}){
+  const pending=listProposals().filter(p=>p.status==='pending');
+  const approved=[],skipped=[];
+  for(const p of pending){
+   const site=getSite(p.siteId);
+   if(!site||site.revision!==p.expectedRevision){skipped.push({id:p.id,reason:'revision_mismatch'});continue;}
+   if(!isLowRiskPricingPatch(site.document,p.patch,maxPriceDeltaPct)){skipped.push({id:p.id,reason:'requires_manual_review'});continue;}
+   try{
+    const updated=reviewProposal(p.id,{approved:true,expectedRevision:p.expectedRevision,reviewer});
+    approved.push({id:p.id,siteId:p.siteId,revision:updated.revision});
+   }catch(err){skipped.push({id:p.id,reason:err.message});}
+  }
+  return {approvedCount:approved.length,skippedCount:skipped.length,approved,skipped};
+ }
+ return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,admitCollectedReferrals,batchSetReferrals,recordOutboundClick,listOutboundClickStats,autoApproveLowRiskProposals,submitCandidate,listCandidates,reviewCandidate,close:()=>db.close()};
 }
 module.exports={createStore,WEEK,performanceSourceIds};
