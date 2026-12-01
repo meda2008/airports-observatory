@@ -213,7 +213,7 @@ function createWebServer({
       res.writeHead(302, {...SECURITY_HEADERS, location: '/', 'cache-control': 'no-store'}).end();
       return;
     }
-    if (route === '/api' || route.startsWith('/api/')) {
+    if (route === '/api' || route.startsWith('/api/') || /^\/go\/A\d{3}$/.test(route)) {
       // Keep the external Host for same-origin checks; upstream connection is fixed.
       const headers = {...req.headers};
       for (const name of [CONTEXT, SIGNATURE, 'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip']) delete headers[name];

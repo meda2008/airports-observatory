@@ -689,6 +689,44 @@ $('#candidate-list-btn').addEventListener('click', () => loadCandidates(1));
 $('#candidates-previous').addEventListener('click', () => loadCandidates(candidatePage - 1));
 $('#candidates-next').addEventListener('click', () => loadCandidates(candidatePage + 1));
 $('#referral-list').addEventListener('click', referrals);
+$('#referral-extract')?.addEventListener('click', async () => {
+  const epoch = session;
+  try {
+    const d = await api('/api/admin/referrals/extract', {});
+    if (epoch !== session) return;
+    $('#referral-results').replaceChildren(facts(d, [['boundCount', '新提取并绑定'], ['skippedCount', '跳过/未找到']]), raw(d, '自动提取明细'));
+    record(`自动提取推荐链接：绑定 ${d.boundCount || 0} 条`);
+  } catch (e) { if (epoch === session) fail('自动提取推荐链接失败：' + e.message); }
+});
+$('#referral-stats')?.addEventListener('click', async () => {
+  const epoch = session;
+  try {
+    const d = await api('/api/admin/referrals/stats?days=30');
+    if (epoch !== session) return;
+    $('#referral-results').replaceChildren(facts(d, [['days', '统计天数'], ['totalClicks', '总点击次数']]), raw(d, '各站点点击统计'));
+    record('读取外链点击统计');
+  } catch (e) { if (epoch === session) fail('读取点击统计失败：' + e.message); }
+});
+$('#referral-check')?.addEventListener('click', async () => {
+  const epoch = session;
+  try {
+    const d = await api('/api/admin/referrals/check', {});
+    if (epoch !== session) return;
+    $('#referral-results').replaceChildren(facts(d, [['total', '检测总数'], ['okCount', '正常可用'], ['deadCount', '不可用/死链'], ['originChangedCount', '跳转换域名']]), raw(d, '链接巡检结果'));
+    record(`推荐链接巡检完成：正常 ${d.okCount || 0}，异常 ${d.deadCount || 0}`, (d.deadCount || 0) > 0);
+  } catch (e) { if (epoch === session) fail('链接可用性检测失败：' + e.message); }
+});
+$('#auto-low-risk-review')?.addEventListener('click', async () => {
+  const b = $('#auto-low-risk-review'), epoch = session;
+  b.disabled = true;
+  try {
+    const d = await api('/api/admin/review/auto-low-risk', {maxPriceDeltaPct: 0.05, reviewer: actor()});
+    if (epoch !== session) return;
+    record(`低风险自动放行完成：批准 ${d.approvedCount || 0} 条，需人工复核 ${d.skippedCount || 0} 条`);
+    await load(false);
+  } catch (e) { if (epoch === session) fail('低风险自动放行失败：' + e.message); }
+  finally { if (epoch === session) b.disabled = false; }
+});
 $('#referral').addEventListener('submit', async e => { e.preventDefault(); const b = e.target.querySelector('button'), epoch = session; b.disabled = true; try { await api('/api/admin/referrals', Object.fromEntries(new FormData(e.target))); record('推荐链接已通过服务端核验并保存'); $('#admin-status').textContent = '推荐链接已保存。'; await referrals(); } catch (error) { if (epoch === session) fail('推荐链接未保存：' + error.message); } finally { if (epoch === session) b.disabled = false; } });
 setInterval(() => {
   if (authenticated && !document.hidden && !loading) return load(false, ++pollCount % 4 === 0);
