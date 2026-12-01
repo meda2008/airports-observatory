@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUNTIME_IMAGE: airports-observatory:ci-runtime
+      COLLECTOR_IMAGE: airports-observatory:ci-collector
+      D04_TEST_IMAGE: airports-observatory:ci-runtime
+      RUN_MEASUREMENT_COMPOSE_VALIDATION: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            deploy-service/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+      - name: Install deploy-service dependencies
+        run: npm --prefix deploy-service ci
+      - name: Install Playwright Chromium
+        run: ./deploy-service/node_modules/.bin/playwright install --with-deps chromium
+      - name: Run checks
+        run: npm run check
+
+      - name: Run required public and admin Chromium regressions
+        run: |
+          node --test --test-reporter=tap tests/public-directory-browser.test.cjs tests/console-browser.test.cjs \
+            | tee "$RUNNER_TEMP/browser-regression.tap"
+          node .github/ci/report-test-gaps.cjs "$RUNNER_TEMP/browser-regression.tap" --require-browser-coverage
+
+      - name: Build Docker runtime and collector images
+        run: |
+          docker build --file deploy-service/Dockerfile --target runtime-lite --tag "$RUNTIME_IMAGE" .
+          docker build --file deploy-service/Dockerfile --target collector-full --tag "$COLLECTOR_IMAGE" .
+
+      - name: Smoke legacy runtime and Compose contracts
+        run: node --test tests/three-services-packaging.test.cjs tests/measurement-sidecar-compose.test.cjs
+
+      - name: Smoke API, collector and web in isolated Compose topology
+        run: |
+          node .github/ci/topology-smoke.cjs "$RUNTIME_IMAGE" "$COLLECTOR_IMAGE"
+          printf '%s\n\n' '## Runtime image smoke' \
+            'API, paused collector with Chromium, and web gateway passed on disposable seed state. No production database, live collector target, or measurement proxy was exercised.' \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rerun full regression and report untested historical inputs
+        run: |
+          result=0
+          NODE_OPTIONS=--test-reporter=tap npm test 2>&1 | tee "$RUNNER_TEMP/full-regression.tap" || result=$?
+          node .github/ci/report-test-gaps.cjs "$RUNNER_TEMP/full-regression.tap" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"

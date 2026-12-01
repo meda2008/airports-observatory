@@ -4,15 +4,21 @@
 const {DatabaseSync}=require('node:sqlite');
 const crypto=require('node:crypto'),path=require('node:path'),fs=require('node:fs');
 const {safeUrl,QueryError}=require('../lib/catalog-service.cjs');
-const {outbound,planUnitPrices}=require('../lib/needs-search.cjs');
+const {makeNeedsSearch,outbound,planUnitPrices,paymentKeys,parsePaymentFilter}=require('../lib/needs-search.cjs');
+const {importedReferrals,referralSnapshot}=require('./store.cjs');
 const {displayNameFor,presentationFor,preferredRows}=require('../lib/catalog-presentation.cjs');
 const {customerSummary,representativePlan}=require('../lib/customer-summary.cjs');
 const {publicUrl}=require('./public-url.cjs');
-const {allSourceIds}=require('../scripts/export-current-inventory.cjs');
+const {allSourceIds,assess}=require('../scripts/export-current-inventory.cjs');
 const json=JSON.stringify,parse=JSON.parse,hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 const RETAINED_INPUTS=['catalog/catalog.v1.json','catalog/source-provenance.json','catalog/core-supplement.v1.json','catalog/current-evidence.v1.json','catalog/forecast-ledger.v1.ndjson','collection/catalog-curation.json','public-site/data/public-catalog.json'];
 const FIELDS=['pricing','payment','refund','privacy','compatibility','trial','promotions','speed','stability','operatingHistory','referral'];
-const PROJECTION_VERSION=5;
+const PROJECTION_VERSION=7;
+function referralField(link){
+ const verified=link.type==='verified_user_referral';
+ const {data,...state}=assess({},verified?{bindingVerified:true,evidence_id:link.sourceIds[0],url:link.url,disclosure:link.disclosure}:null,{}).referral;
+ return {...state,sourceIds:verified?link.sourceIds:[],observedAt:verified?link.verifiedAt:null};
+}
 function canonical(v){return Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;}
 // Rendering clocks and rolling window boundaries are not new observations.
 // Keep their original documents, but do not publish revisions on wall-clock drift.
@@ -31,7 +37,7 @@ function referencedStoreEvidence(record){
  for(const p of record.storeSnapshot?.proposals||[]){if(p.status!=='approved')continue;let evidenceIds=p.evidenceIds||p.evidence_ids||[];if(typeof evidenceIds==='string')try{evidenceIds=parse(evidenceIds);}catch{evidenceIds=[];}const job=p.jobId||p.job_id;if(job)for(const id of evidenceIds){if(!approvedJobs.has(id))approvedJobs.set(id,new Set());approvedJobs.get(id).add(job);}}
  return(record.storeSnapshot?.evidence||[]).filter(s=>ids.has(s.id)).map(s=>{const observations=[...new Set((s.observations||[]).filter(o=>dates.has(o.observedAt||o.observed_at)||approvedJobs.get(s.id)?.has(o.jobId||o.job_id)).map(o=>o.observedAt||o.observed_at))].sort().map(observedAt=>({observedAt}));const value={id:s.id,site_id:s.site_id||s.siteId||record.id,url:s.url,sha256:s.sha256,kind:s.kind,observations};for(const key of ['observedAt','observed_at','capturedAt','captured_at','last_capture_at'])if(dates.has(s[key]))value[key]=s[key];return value;});
 }
-function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=()=>Date.now()}={}){
+function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=()=>Date.now(),allowRetainedInputs=true}={}){
  const db=new DatabaseSync(filename);try{db.exec('PRAGMA busy_timeout=30000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL');
  db.exec(`CREATE TABLE IF NOT EXISTS catalog_imports(id TEXT PRIMARY KEY,content_sha256 TEXT NOT NULL UNIQUE,imported_at TEXT NOT NULL,source_as_of TEXT,manifest_json TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS catalog_records(id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,is_primary INTEGER NOT NULL,website_url TEXT,snapshot_id TEXT NOT NULL REFERENCES catalog_imports(id),core_json TEXT NOT NULL,metadata_json TEXT NOT NULL);
@@ -55,7 +61,7 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
  function meta(){return db.prepare('SELECT i.*,s.snapshot_id AS applied_snapshot_id,s.source_hash,s.state_key FROM catalog_publication p JOIN catalog_imports i ON i.id=p.snapshot_id LEFT JOIN catalog_sync_state s ON s.singleton=p.singleton WHERE p.singleton=1').get();}
  function importRecords({records,summary={},syncState}){
   const existing=syncState?syncState.prior:meta();
-  if(Array.isArray(records))records=require('./catalog-curation.cjs').activeRecords(records,root,syncState?.curation);
+  if(Array.isArray(records))records=require('./catalog-curation.cjs').activeRecords(records,root,allowRetainedInputs?syncState?.curation:null);
   if(!Array.isArray(records)||!records.length||new Set(records.map(r=>r.id)).size!==records.length)throw Error('Nonempty unique catalog required');
   for(const r of records)if(!r.id||!r.name||!r.coreInfo||typeof r.primary!=='boolean'||!r.fields)throw Error('Invalid reviewed record');
   const docs=records.map(r=>({id:r.id,name:r.name,category:r.category,primary:r.primary,listing:r.listing||{},coreInfo:r.coreInfo,fields:r.fields,catalogRecord:r.catalogRecord||{},sourceIds:r.sourceIds||[],unresolvedSourceIds:r.unresolvedSourceIds||[],sourceEvidence:r.sourceEvidence||[],reviewedOverlay:r.reviewedOverlay||{},importedReferral:r.importedReferral||null}));
@@ -107,6 +113,7 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
  const fileHashes=new Map();
  function retainedInputs(capture=false){
   const bytes=new Map();
+  if(!allowRetainedInputs)return {digest:hash(json([])),hasBase:false,bytes};
   const inputs=RETAINED_INPUTS.map(file=>{
    const filename=path.join(root,file);
    try{
@@ -135,21 +142,37 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
    return bytes||null;
   }
   const useFiles=captured.hasBase&&(!current||prior.source_hash!==captured.digest);
+  if(!useFiles&&!current)throw Error('Catalog has no published snapshot or retained source files');
   const bundle=useFiles?inventory.exportInventory({root,storeFile:filename,clock,writeFiles:false,publicationOnly:true,verifyEvidenceBodies:false,readInput})
-   :current?exportBundle({versionedSources:true}):parse(require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname,'seed/catalog-bundle.json.gz'))));
+   :exportBundle({versionedSources:true});
   if(useFiles&&current){
-   const previousReferrals=new Map(importedReferrals().map(ref=>[ref.recordId,ref]));
+   const previousReferrals=importedReferrals(db);
    for(const r of bundle.records){
     const ref=previousReferrals.get(r.id);
     if(ref&&(!ref.siteId||ref.siteId===r.id)&&outbound(r,[ref]).type==='verified_user_referral')r.importedReferral=ref;
    }
   }
-  if(!useFiles){
+  const candidates=store?.listApprovedCandidates?.()||[];
+  if(!useFiles||candidates.length){
    const changes=(store?.listChanges?.()||[]).map(c=>({...c,site_id:c.siteId,proposal_id:c.proposalId}));
    const proposals=(store?.listProposals?.()||[]).filter(p=>p.status==='approved').map(p=>({...p,site_id:p.siteId,expected_revision:p.expectedRevision,reviewed_at:p.reviewedAt}));
    const sites=new Map((store?.listSites?.()||[]).map(s=>[s.id,s]));
    const changesBySite=Map.groupBy(changes,c=>c.site_id),proposalsBySite=Map.groupBy(proposals,p=>p.site_id);
-   for(const r of bundle.records){
+   const publishedIds=new Set(bundle.records.map(r=>r.id));
+   for(const candidate of candidates){
+    const id=candidate.siteId,site=sites.get(id);
+    if(publishedIds.has(id)||!site?.revision)continue;
+    const reviewed=inventory.overlay({coreInfo:{}},site,{changes:changesBySite.get(id)||[],proposals:proposalsBySite.get(id)||[]});
+    const {coreInfo,...reviewedOverlay}=reviewed,website=coreInfo.website;
+    if(!website?.url||!website.sourceIds?.length||!reviewedOverlay.applied.some(field=>field.field==='website'))continue;
+    const url=safeUrl(website.url),origin=new URL(candidate.url).origin;
+    if(!url||new URL(url).origin!==origin)continue;
+    const evidence=store.listEvidenceMetadata({ids:website.sourceIds});
+    if(!evidence.some(source=>source.siteId===id&&source.kind==='operator_visible_page'&&safeUrl(source.url)&&new URL(source.url).origin===origin))continue;
+    const fields=inventory.assess(coreInfo,null,{});
+    bundle.records.push({id,name:candidate.name,category:'airport',primary:true,coreInfo,fields,reviewedOverlay,storeSnapshot:{site,proposals:proposalsBySite.get(id)||[]}});
+   }
+   for(const r of useFiles?[]:bundle.records){
     const site=sites.get(r.id),siteProposals=proposalsBySite.get(r.id)||[];
     if(site?.revision){const applied=inventory.overlay(r,site,{changes:changesBySite.get(r.id)||[],proposals:siteProposals});r.coreInfo=applied.coreInfo;delete applied.coreInfo;r.reviewedOverlay=applied;const referralState=r.fields.referral;r.fields=inventory.assess(r.coreInfo,null,r.catalogRecord||{});r.fields.referral=referralState;}
     r.storeSnapshot={site,proposals:siteProposals};
@@ -180,13 +203,12 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
  function filters(snapshotId){
   if(filterRecords&&filterSnapshot===snapshotId)return filterRecords;
   filterRecords=db.prepare(`SELECT id,is_primary,name,json_extract(core_json,'$.website.url') AS website,
-   json_extract(core_json,'$.payment.methods') AS methods FROM catalog_records ORDER BY id`).all().map(r=>({id:r.id,primary:!!r.is_primary,
-    search:[r.id,r.name,r.website].join(' ').normalize('NFKC').toLowerCase(),methods:r.methods===null?[]:parse(r.methods)}));
+   json_extract(core_json,'$.payment') AS payment FROM catalog_records ORDER BY id`).all().map(r=>({id:r.id,primary:!!r.is_primary,
+    search:[r.id,r.name,r.website].join(' ').normalize('NFKC').toLowerCase(),methods:paymentKeys(r.payment===null?null:parse(r.payment))}));
   filterSnapshot=snapshotId;
   return filterRecords;
  }
- function importedReferrals(){return db.prepare('SELECT link_json FROM catalog_referral_links').all().map(r=>parse(r.link_json));}
- function refs(){const current=store?.listReferrals?.()||[];return[...current,...importedReferrals().filter(r=>!current.some(c=>c.recordId===r.recordId))];}
+ function refs(){return [...referralSnapshot(db).links.values()].filter(r=>r.status==='verified_user_referral');}
  function presentRows(rows,{facts=x=>x,card=false,related=[],detail=false}={}){
   if(!rows.length)return [];
   const ids=rows.map(r=>r.id),referrals=refs(),fields=new Map(),counts=new Map();
@@ -209,7 +231,7 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
     const {price,paymentMethods,refund:refundText,speed:rate,stability:reliability,operatingAge,operatingAgeLabel,speedContext}=customerSummary(core,facts(core));
     return {...identity,summary:{price,paymentMethods,refund:refundText,speed:rate,stability:reliability,operatingAge,operatingAgeLabel,...(speedContext?{speedContext:{dateLabel:speedContext.dateLabel,testedAt:speedContext.testedAt,network:speedContext.network}}:{})}};
    }
-   const f=facts(row.coreInfo),result={...f,...identity,summary:customerSummary(row.coreInfo,f),fields:fields.get(row.id)||{},sourceCount:counts.get(row.id)||0};
+   const f=facts(row.coreInfo),result={...f,...identity,summary:customerSummary(row.coreInfo,f),fields:{...fields.get(row.id),referral:referralField(link)},sourceCount:counts.get(row.id)||0};
    if(detail&&f.pricing?.plans)result.pricing={...f.pricing,plans:f.pricing.plans.map((plan,index)=>{
     const unitPrices=planUnitPrices(row.coreInfo.pricing?.plans?.[index]);
     return unitPrices?{...plan,unitPrices}:plan;
@@ -223,9 +245,9 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
   if(query.view!==undefined&&query.view!=='card')throw new QueryError('无效目录展示类型');
   const scope=query.scope||'primary';if(!['all','primary','other'].includes(scope))throw new QueryError('无效目录范围');
   for(const k of ['price','refund'])if(query[k]&&!['available','missing'].includes(query[k]))throw new QueryError('无效缺项筛选');
-  const q=(query.q||'').normalize('NFKC').trim().toLowerCase(),method=query.payment||'';if(q.length>200||method.length>100)throw new QueryError('筛选文本过长');
+  const q=(query.q||'').normalize('NFKC').trim().toLowerCase(),methods=parsePaymentFilter(query.payment);if(q.length>200)throw new QueryError('筛选文本过长');
   const int=(x,def,max)=>{if(x===undefined)return def;if(!/^\d+$/.test(x)||Number(x)<1||Number(x)>max)throw new QueryError('分页参数无效');return Number(x);};const page=int(query.page,1,100000),limit=int(query.limit,12,100);
-  const snapshot=publication();let rows=filters(snapshot?.snapshotId).filter(r=>(scope==='all'||(scope==='primary'&&r.primary)||(scope==='other'&&!r.primary))&&(!q||r.search.includes(q))&&(!method||r.methods.some(m=>String(m).includes(method))));
+  const snapshot=publication();let rows=filters(snapshot?.snapshotId).filter(r=>(scope==='all'||(scope==='primary'&&r.primary)||(scope==='other'&&!r.primary))&&(!q||r.search.includes(q))&&methods.every(method=>r.methods.has(method)));
   for(const[field,param]of [['pricing','price'],['refund','refund']])if(query[param]){const known=new Set(db.prepare('SELECT record_id FROM catalog_field_states WHERE field=? AND material_available=?').all(field,query[param]==='available'?1:0).map(r=>r.record_id));rows=rows.filter(r=>known.has(r.id));}
   const totalRecords=rows.length,related=rows.some(r=>r.id==='A082')?selectRecords(relationIds):[];
   const legacy=related.find(r=>r.id==='A082'),preferred=preferredRows(rows.map(r=>r.id==='A082'&&legacy||r),related);
@@ -234,16 +256,36 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
   return{...snapshot,items:presentRows(ids.map(id=>pageRows.get(id)),{...options,card:options.card||query.view==='card',related}),total:rows.length,filteredCount:rows.length,totalRecords,hiddenRelatedRecords:preferred.hiddenRelatedRecords,page,limit,pages:Math.ceil(rows.length/limit)};
  }
  function detail(id,options={}){const record=readRecord.get(id);if(!record)return null;const row=recordRow(record);return{item:presentRows([row],{...options,detail:true,related:id==='A082'?selectRecords(['A070']):[]})[0],...publication()};}
- function stats(){const counts={all:Number(db.prepare('SELECT count(*) n FROM catalog_records').get().n),primary:Number(db.prepare('SELECT count(*) n FROM catalog_records WHERE is_primary=1').get().n),plans:Number(db.prepare('SELECT count(*) n FROM catalog_plans').get().n),sources:Number(db.prepare('SELECT count(DISTINCT source_id) n FROM catalog_record_sources').get().n),ownedReferrals:refs().filter(r=>r.status==='verified_user_referral'&&r.owner==='user').length};const coverage=Object.fromEntries(FIELDS.map(field=>{const row=db.prepare('SELECT count(*) n,coalesce(sum(material_available),0) n_available FROM catalog_field_states f JOIN catalog_records r ON r.id=f.record_id WHERE r.is_primary=1 AND field=?').get(field);return[field,{materialAvailable:row.n_available,missing:row.n-row.n_available}];}));return{...publication(),counts,coverage,scope:'primary',limitations:['有材料不等于独立核实、交易成功或服务可用保证。','来源原始采集时间与数据库整理时间分别显示；整理不会刷新证据日期。','第三方报价不计官网报价覆盖；未知币种不自动换算。']};}
+ function stats(){
+  const {published,links}=referralSnapshot(db);
+  let primary=0,ownedReferrals=0,primaryReferrals=0;
+  for(const [id,record] of published){
+   if(record.primary_record)primary++;
+   if(links.get(id)?.status==='verified_user_referral'){ownedReferrals++;if(record.primary_record)primaryReferrals++;}
+  }
+  const counts={all:published.size,primary,plans:Number(db.prepare('SELECT count(*) n FROM catalog_plans').get().n),sources:Number(db.prepare('SELECT count(DISTINCT source_id) n FROM catalog_record_sources').get().n),ownedReferrals};
+  const coverage=Object.fromEntries(FIELDS.map(field=>{
+   if(field==='referral')return [field,{materialAvailable:primaryReferrals,missing:primary-primaryReferrals}];
+   const row=db.prepare('SELECT count(*) n,coalesce(sum(material_available),0) n_available FROM catalog_field_states f JOIN catalog_records r ON r.id=f.record_id WHERE r.is_primary=1 AND field=?').get(field);
+   return [field,{materialAvailable:row.n_available,missing:row.n-row.n_available}];
+  }));
+  return{...publication(),counts,coverage,scope:'primary',limitations:['有材料不等于独立核实、交易成功或服务可用保证。','来源原始采集时间与数据库整理时间分别显示；整理不会刷新证据日期。','第三方报价不计官网报价覆盖；未知币种不自动换算。']};
+ }
  function tables(){const names=['catalog_records','catalog_plans','catalog_payment_methods','catalog_policies','catalog_field_states','catalog_sources','catalog_record_sources','catalog_field_sources','catalog_order_cleanup','catalog_referral_links','catalog_imports','catalog_record_versions','catalog_publication','sites','evidence','observations','proposals','changes','referrals','jobs','service_heartbeats','collector_profiles','collector_control','collector_runs','collector_checkpoints','collector_events','collector_capture_metadata','collector_cancellation_acks'];return names.filter(name=>db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name)).map(name=>({name,count:db.prepare('SELECT count(*) n FROM '+name).get().n,columns:db.prepare('PRAGMA table_info('+name+')').all().map(c=>({name:c.name,type:c.type,required:!!c.notnull,primaryKey:!!c.pk}))}));}
  function exportBundle({versionedSources=false}={}){return readSnapshot(()=>{
   const published=meta();
   const docs=db.prepare('SELECT document_json FROM catalog_record_versions WHERE snapshot_id=? ORDER BY record_id').all(published.id).map(r=>parse(r.document_json));
-  const referrals=Map.groupBy(refs().filter(r=>r.status==='verified_user_referral'),r=>r.recordId);
-  const sources=versionedSources?null:Map.groupBy(db.prepare('SELECT rs.record_id,s.metadata_json FROM catalog_record_sources s JOIN catalog_record_sources rs ON s.id=rs.source_id ORDER BY rs.record_id,rs.source_id').all(),s=>s.record_id);
+  // Reconciliation must not copy a local binding into the retained-import
+  // layer. A deployable export, by contrast, carries only effective links.
+  const referrals=versionedSources?importedReferrals(db):referralSnapshot(db).links;
+  const sources=versionedSources?null:Map.groupBy(db.prepare('SELECT rs.record_id,s.metadata_json FROM catalog_sources s JOIN catalog_record_sources rs ON s.id=rs.source_id ORDER BY rs.record_id,rs.source_id').all(),s=>s.record_id);
   for(const r of docs){
    if(sources)r.sourceEvidence=(sources.get(r.id)||[]).map(s=>parse(s.metadata_json));
-   r.importedReferral=referrals.get(r.id)?.[0]||null;
+   const ref=referrals.get(r.id);
+   if(versionedSources){r.importedReferral=ref||null;continue;}
+   const link=outbound(r,ref?[ref]:[]);
+   r.importedReferral=link.type==='verified_user_referral'?ref:null;
+   r.fields.referral=referralField(link);
   }
   return{records:docs,summary:{definitions:parse(published.manifest_json).definitions},originalPublication:publicationFrom(published)};
  });}
@@ -259,11 +301,16 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
   return{catalog,evidenceAsOf:snapshot?.sourceAsOf,snapshotId:snapshot?.snapshotId};
  }
  let searchSnapshot;
- function searchExport(){return readSnapshot(()=>{
+ function currentSearchSnapshot(){
   const snapshot=publication();
   if(!searchSnapshot||searchSnapshot.snapshotId!==snapshot?.snapshotId)searchSnapshot=exportSearchSnapshot(snapshot);
   return searchSnapshot;
- });}
- return{importRecords,sync,publication,list:(query,options)=>readSnapshot(()=>list(query,options)),detail:(id,options)=>readSnapshot(()=>detail(id,options)),stats:()=>readSnapshot(stats),tables,exportBundle,rawExport,searchExport,coreInfo:id=>{const row=readRecord.get(id);return row?parse(row.core_json):undefined;},rawRecord:id=>{const r=readRecord.get(id);return r?.is_primary?parse(r.core_json):null;},close:()=>db.close()};
+ }
+ const needsSearch=makeNeedsSearch({rawExport:currentSearchSnapshot});
+ // Keep plan rankings cached by publication, not outbound links. Bindings and
+ // revocations are read fresh in the same transaction as the current catalog.
+ function search(query){return readSnapshot(()=>needsSearch.search(query,refs()));}
+ function searchExport(){return readSnapshot(currentSearchSnapshot);}
+ return{importRecords,sync,publication,list:(query,options)=>readSnapshot(()=>list(query,options)),detail:(id,options)=>readSnapshot(()=>detail(id,options)),stats:()=>readSnapshot(stats),tables,exportBundle,rawExport,searchExport,search,coreInfo:id=>{const row=readRecord.get(id);return row?parse(row.core_json):undefined;},rawRecord:id=>{const r=readRecord.get(id);return r?.is_primary?parse(r.core_json):null;},close:()=>db.close()};
 }
 module.exports={openCatalogDb,sourceMeta,latest,RETAINED_INPUTS};

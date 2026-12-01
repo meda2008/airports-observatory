@@ -90,6 +90,23 @@ function loadProfiles({root = path.resolve(__dirname, '..')} = {}) {
       fields, refreshIntervalMs: Number.isSafeInteger(raw.refreshIntervalMs) && raw.refreshIntervalMs > 0 ? raw.refreshIntervalMs : WEEK,
       challengePolicy: 'checkpoint'};
     for (const key of ['knowledgeAdapter', 'includeClientGuides', 'publicOnly', 'accountReadOnly', 'collectPerformanceReferences']) if (typeof raw[key] === 'boolean') config[key] = raw[key];
+    if (['auto', 'http', 'browser'].includes(raw.renderMode)) config.renderMode = raw.renderMode;
+    if (selector(raw.spaWaitSelector)) config.spaWaitSelector = raw.spaWaitSelector;
+    if (Array.isArray(raw.publicPaths)) {
+      const safePaths = [...new Set(raw.publicPaths.filter(p => typeof p === 'string' && /^\/[A-Za-z0-9/_#?=&.-]{0,160}$/.test(p) && !/logout|checkout|order|payment|register|delete|cancel/i.test(p)))].slice(0, 12);
+      if (safePaths.length) config.publicPaths = safePaths;
+    }
+    if (Array.isArray(raw.guestApiPaths)) {
+      const safeApis = [...new Set(raw.guestApiPaths.filter(p => typeof p === 'string' && /^\/api\/[A-Za-z0-9/_.-]{1,120}$/.test(p) && !/order|payment|checkout|user|admin|auth|login|register/i.test(p)))].slice(0, 6);
+      if (safeApis.length) config.guestApiPaths = safeApis;
+    }
+    if (object(raw.retryPolicy)) {
+      const rp = {};
+      if (Number.isInteger(raw.retryPolicy.maxRetries) && raw.retryPolicy.maxRetries >= 0 && raw.retryPolicy.maxRetries <= 5) rp.maxRetries = raw.retryPolicy.maxRetries;
+      if (Number.isInteger(raw.retryPolicy.baseDelayMs) && raw.retryPolicy.baseDelayMs >= 100 && raw.retryPolicy.baseDelayMs <= 10000) rp.baseDelayMs = raw.retryPolicy.baseDelayMs;
+      if (Number.isInteger(raw.retryPolicy.timeoutMs) && raw.retryPolicy.timeoutMs >= 2000 && raw.retryPolicy.timeoutMs <= 30000) rp.timeoutMs = raw.retryPolicy.timeoutMs;
+      if (Object.keys(rp).length) config.retryPolicy = rp;
+    }
     if (text(raw.readOnlyRecipe)) config.readOnlyRecipe = raw.readOnlyRecipe;
     if (recordId==='A218'&&raw.businessApiConsent&&require('./xxyun-visible-catalog.cjs').validConsent({...config,businessApiConsent:raw.businessApiConsent},{siteId:recordId})) config.businessApiConsent=raw.businessApiConsent;
     const auth = cleanAuth(raw.auth), urlCollector = cleanUrlCollector(raw.urlCollector);

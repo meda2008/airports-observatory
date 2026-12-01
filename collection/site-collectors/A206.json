@@ -89,5 +89,6 @@
     "cleanup": "Cancel, confirm, wait for explicit 已取消, retain separate terminal receipt.",
     "domFallback": "Browser Playwright CDP timed out; native AX/screenshot controls exercised. Server Playwright path not revalidated."
   },
-  "collectPerformanceReferences": true
+  "collectPerformanceReferences": true,
+  "renderMode": "browser"
 }

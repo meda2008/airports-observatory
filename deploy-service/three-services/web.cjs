@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {pipeline} = require('node:stream');
+const {CONTEXT,SIGNATURE,loadProxyKey,makeTrustedProxies,webClient,signedProxyHeaders}=require('../proxy-identity.cjs');
 
 const DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024;
 const assets = {
@@ -99,6 +100,8 @@ function createWebServer({
   upstream = process.env.API_ORIGIN || 'http://api:8080',
   publicDir = path.resolve(__dirname, '../public'),
   maxBodyBytes = Number(process.env.MAX_BODY_BYTES || DEFAULT_MAX_BODY_BYTES),
+  proxyKey = loadProxyKey(),
+  trustedReverseProxies = process.env.TRUSTED_REVERSE_PROXIES || '',
   gatewayOptions = {
     apiHost: process.env.PUBLIC_API_HOST,
     adminHost: process.env.ADMIN_HOST,
@@ -108,6 +111,7 @@ function createWebServer({
   }
 } = {}) {
   const target = new URL(upstream);
+  const trusted = makeTrustedProxies(trustedReverseProxies);
   const bodyLimit = Number.isFinite(maxBodyBytes) && maxBodyBytes > 0 ? maxBodyBytes : DEFAULT_MAX_BODY_BYTES;
   const normalizedGatewayOptions = gatewayOptions
     ? {maxBodyBytes: bodyLimit, ...gatewayOptions}
@@ -168,6 +172,26 @@ function createWebServer({
     const access = gate?.(req, res, route);
     if (access?.handled) return;
 
+    if (route === '/health' || route === '/ready') {
+      if (!['GET', 'HEAD'].includes(req.method)) {
+        res.writeHead(405, {...SECURITY_HEADERS, allow: 'GET, HEAD'}).end();
+        return;
+      }
+      const report = (code, value) => {
+        if (res.destroyed) return;
+        res.writeHead(code, {...SECURITY_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
+        res.end(req.method === 'HEAD' ? undefined : JSON.stringify(value));
+      };
+      if (route === '/health') return report(200, {status: 'ok', service: 'web'});
+      if (!['index.html', 'index.css', 'index.js', 'plan-conditions.js'].every(name => staticAssets.get(name))) {
+        return report(503, {status: 'assets_unavailable'});
+      }
+      void fetch(new URL('/ready', target), {method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(4000)})
+        .then(response => response.status === 200, () => false)
+        .then(ready => report(ready ? 200 : 503, {status: ready ? 'ready' : 'api_not_ready'}));
+      return;
+    }
+
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const contentLengthHeader = req.headers['content-length'];
       if (contentLengthHeader !== undefined) {
@@ -185,8 +209,19 @@ function createWebServer({
       }
     }
 
-    if (route === '/api' || route.startsWith('/api/') || route === '/health') {
-      const headers = {...req.headers, host: target.host};
+    if (route === '/public-directory' && ['GET', 'HEAD'].includes(req.method)) {
+      res.writeHead(302, {...SECURITY_HEADERS, location: '/', 'cache-control': 'no-store'}).end();
+      return;
+    }
+    if (route === '/api' || route.startsWith('/api/') || /^\/go\/A\d{3}$/.test(route)) {
+      // Keep the external Host for same-origin checks; upstream connection is fixed.
+      const headers = {...req.headers};
+      for (const name of [CONTEXT, SIGNATURE, 'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip']) delete headers[name];
+      const client = webClient(req, trusted);
+      // An explicitly configured management hostname is always served via HTTPS ingress.
+      if (access?.admin) client.secure = true;
+      Object.assign(headers, signedProxyHeaders(proxyKey, req.method, upstreamPath, {...client,host:headers.host}));
+      if (access && !access.admin) delete headers.cookie;
       if (access && Object.hasOwn(access, 'authorization')) {
         delete headers.authorization;
         if (access.authorization) headers.authorization = access.authorization;

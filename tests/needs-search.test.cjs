@@ -30,6 +30,29 @@ test('display unit prices use original periods, explicit days and qualified quot
  assert.equal(planUnitPrices({...plan,priceStatus:'not_confirmed'}),null);
 });
 test('search selects cheapest plan per service and respects budget without using legacy',()=>{const a=record('A001');a.coreInfo.pricing.plans.push({...plan,amount:60});const s=makeNeedsSearch({rawExport:()=>({catalog:[a,record('A002',{...plan,amount:24})]})});assert.deepEqual(s.search().items.map(i=>i.id),['A002','A001']);assert.equal(s.search({maxMonthly:'3'}).items.length,1);assert.equal(s.search({criterion:'speed'}).status,'abstain');assert.equal(s.search({criterion:'stability'}).items.length,0);assert.throws(()=>s.search({currency:['CNY']}));assert.throws(()=>s.search({maxMonthly:'Infinity'}));});
+test('payment search requires all named methods, with evidence and no prose or partial matches', () => {
+ const service = makeNeedsSearch({rawExport: () => ({catalog: [
+  {...record('A001'), coreInfo: {pricing: {plans: [plan]}, payment: {status: 'observed', methods: ['Alipay', 'USDT（TRC20）'], sourceIds: ['synthetic']}}},
+  {...record('A002'), coreInfo: {pricing: {plans: [plan]}, payment: {status: 'observed', methods: ['微信支付（不支持支付宝）'], summary: '不支持 USDT', sourceIds: ['synthetic']}}},
+  {...record('A003'), coreInfo: {pricing: {plans: [plan]}, payment: {status: 'not_confirmed', methods: ['支付宝', 'USDT'], sourceIds: ['synthetic']}}},
+  {...record('A004'), coreInfo: {pricing: {plans: [plan]}, payment: {status: 'observed', methods: ['支付宝', 'USDT'], sourceIds: []}}},
+  {...record('A005'), coreInfo: {pricing: {plans: [plan]}, payment: {status: 'observed', methods: ['支付宝', 'USDT'], sourceIds: ['synthetic'], evidenceLevel: 'unknown'}}},
+  {...record('A006'), coreInfo: {pricing: {plans: [plan]}, payment: {status: 'authenticated_payment_options_not_transaction_verified', methods: ['支付宝 / 微信'], sourceIds: ['synthetic']}}}
+ ]})});
+ for (const view of [{}, {view: 'plans'}]) {
+  const ids = (payment) => service.search({...view, payment}).items.map(item => item.id);
+  assert.deepEqual(ids('  ＵＳＤＴ ／ 支付宝  '), ['A001']);
+  assert.deepEqual(ids('支付宝，微信'), ['A006']);
+  assert.deepEqual(ids('微信'), ['A002', 'A006']);
+  assert.deepEqual(ids('USDT、微信'), []);
+  assert.deepEqual(ids('支付'), []);
+  assert.deepEqual(ids(''), ['A001', 'A002', 'A003', 'A004', 'A005', 'A006']);
+  assert.throws(() => ids('A'.repeat(81)), /支付方式筛选过长/);
+ }
+ const items = service.search({view: 'plans'}).items;
+ assert.deepEqual(items.slice(2, 5).map(item => item.paymentSummary), [null, null, null]);
+});
+
 test('only sourced user-owned same-origin verified referrals are used and disclosed',()=>{const r=record('A001'),ref={recordId:'A001',status:'verified_user_referral',owner:'user',sourceIds:['synthetic'],verifiedAt:'2026-11-01',disclosure:'测试推荐利益披露',url:'https://example.com/register?ref=synthetic'};assert.equal(outbound(r,[]).type,'official_fallback');assert.equal(outbound(r,[ref]).url,ref.url);for(const change of [{owner:'third-party'},{status:'unknown'},{sourceIds:[]},{url:'javascript:alert(1)'},{url:'https://evil.example/'},{disclosure:''}])assert.equal(outbound(r,[{...ref,...change}]).type,'official_fallback');});
 test('real catalog offers remain advertised, source backed, and no referral is invented',()=>{const service=require('../lib/catalog-service.cjs').makeCatalogService(),result=makeNeedsSearch(service).search();assert.ok(result.items.length);for(const item of result.items){assert.equal(item.comparison.checkoutVerified,false);assert.ok(item.plan.sourceIds.length);assert.notEqual(item.link.type,'verified_user_referral');}});
 

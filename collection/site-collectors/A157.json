@@ -39,5 +39,6 @@
   },
   "collectPerformanceReferences": true,
   "readOnlyRecipe": "public_change_policy",
-  "publicOnly": true
+  "publicOnly": true,
+  "renderMode": "browser"
 }

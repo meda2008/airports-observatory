@@ -1,8 +1,98 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createStore}=require('../deploy-service/store.cjs'),{openCatalogDb}=require('../deploy-service/catalog-db.cjs'),{createServer,publicFacts}=require('../deploy-service/server.cjs');
-function fixture(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'airport-product-')),filename=path.join(dir,'test.sqlite'),store=createStore({filename}),catalog=openCatalogDb({filename,store,root:dir,clock:()=>1794303000000});t.after(()=>{catalog.close();store.close();const resolved=fs.realpathSync(dir);assert.equal(path.dirname(resolved),fs.realpathSync(os.tmpdir()));assert(path.basename(resolved).startsWith('airport-product-'));fs.rmSync(resolved,{recursive:true,force:true});});return{filename,store,catalog};}
+function fixture(t,{beforeClose}={}){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'airport-product-')),filename=path.join(dir,'test.sqlite'),store=createStore({filename}),catalog=openCatalogDb({filename,store,root:dir,clock:()=>1794303000000});t.after(async()=>{await beforeClose?.();catalog.close();store.close();const resolved=fs.realpathSync(dir);assert.equal(path.dirname(resolved),fs.realpathSync(os.tmpdir()));assert(path.basename(resolved).startsWith('airport-product-'));fs.rmSync(resolved,{recursive:true,force:true});});return{filename,store,catalog};}
 function record(id='A001',primary=true){const coreInfo={website:{url:'https://example.com/#/register?code=OTHERS'},pricing:{status:'advertised',plans:[{name:'Synthetic annual',amount:120,currency:null,currencySymbol:'¥',billingPeriod:'年付',sourceIds:['S1'],observedAt:'2026-10-01T00:00:00Z',privateOrderId:'DO_NOT_PUBLISH'}],externalReports:[{status:'unverified_third_party_price',officialCurrentPriceVerified:false,summary:'historical third party',sourceIds:['S2']}]},payment:{status:'observed',methods:['支付宝'],sourceIds:['S1']},refund:{status:'not_confirmed',summary:'Unknown refund',sourceIds:['S2']}};const {assess}=require('../scripts/export-current-inventory.cjs');return{id,name:'Synthetic '+id,category:'airport',primary,coreInfo,fields:assess(coreInfo,null,{}),sourceIds:['S1','S2'],sourceEvidence:[{source_id:'S1',url:'https://example.com/plans',last_capture_at:'2026-10-01T00:00:00Z',source_type:'official',sha256:'abc'}]};}
+
+test('candidate review reserves catalog-only domains and IDs through A999',t=>{
+ const {store,catalog}=fixture(t),listed=record('A998',false);
+ const approve={decision:'approve',reviewer:'catalog reviewer'};
+ const late=store.submitCandidate({name:'Late',url:'https://example.com/a'}).candidate;
+ catalog.importRecords({records:[listed]});
+ assert.equal(store.getSite('A998'),undefined);
+ assert.deepEqual(store.submitCandidate({name:'Duplicate',url:'https://EXAMPLE.COM./b'}),{duplicate:true,reason:'existing_site',existingSiteId:'A998'});
+ assert.throws(()=>store.reviewCandidate(late.id,approve),/候选域名已在目录/);
+ const next=store.submitCandidate({name:'Next',url:'https://next.example/a'}).candidate;
+ assert.throws(()=>store.reviewCandidate(next.id,{...approve,assignSiteId:'A998'}),/编号已存在/);
+ assert.equal(store.reviewCandidate(next.id,approve).site.id,'A999');
+ const overflow=store.submitCandidate({name:'Overflow',url:'https://overflow.example/a'}).candidate;
+ assert.throws(()=>store.reviewCandidate(overflow.id,approve),/A999/);
+ assert.equal(store.listCandidates({status:'pending'}).items.find(c=>c.id===overflow.id).assignedSiteId,null);
+ assert.equal(store.getSite('A1000'),undefined);
+ catalog.importRecords({records:[record('A001')]});
+ assert.throws(()=>store.reviewCandidate(overflow.id,{...approve,assignSiteId:'A998'}),/编号已存在/);
+ assert.equal(store.reviewCandidate(overflow.id,{...approve,assignSiteId:'A997'}).site.id,'A997');
+});
+
+test('candidate admission rolls back as a unit and publishes only after reviewing a captured entry',async t=>{
+ let admin,control,server;
+ const {store,catalog,filename}=fixture(t,{beforeClose:async()=>{
+  if(server?.listening)await new Promise(resolve=>server.close(resolve));
+  control?.close();admin?.close();
+ }});
+ const {DatabaseSync}=require('node:sqlite');
+ admin=new DatabaseSync(filename);
+ const {openControlStore}=require('../deploy-service/control-store.cjs');
+ control=openControlStore({filename,store});
+ const {createControlPlane}=require('../deploy-service/control-plane.cjs');
+ const plane=createControlPlane({store,control,catalogDb:catalog});
+ catalog.importRecords({records:[record()]});
+ const token='candidate-integration-test-token-12345678';
+ server=createServer({store,controlStore:control,catalogDb:catalog,adminToken:token});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base=`http://127.0.0.1:${server.address().port}`;
+ const post=(route,body)=>fetch(base+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const entry='https://admission.example/plans';
+ const submission=await post('/api/submissions',{name:'Admission fixture',url:entry});
+ assert.equal(submission.status,201);
+ const {candidate}=await submission.json();
+ const approval={id:candidate.id,decision:'approve',reviewer:'catalog reviewer',assignSiteId:'A225'};
+ admin.exec("CREATE TRIGGER reject_fixture_job BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT,'fixture job failure'); END");
+ assert.equal((await post('/api/admin/candidates/review',approval)).status,409);
+ assert.equal(store.getSite('A225'),undefined);
+ assert.equal(control.getProfile('A225'),null);
+ assert.equal(store.listCandidates({status:'pending'}).items[0].id,candidate.id);
+ admin.exec('DROP TRIGGER reject_fixture_job');
+ const response=await post('/api/admin/candidates/review',approval);
+ assert.equal(response.status,200);
+ const registered=await response.json();
+ assert.equal(registered.validation.status,'queued');
+ assert.equal(control.getProfile('A225').config.publicOnly,true);
+ assert.equal(store.claim('legacy worker',{siteId:'A225'}),null);
+ assert.equal(control.claimBridge({worker:'candidate fixture',siteId:'A225'}),null);
+ catalog.sync();
+ assert.equal((await fetch(base+'/api/airports/A225')).status,404);
+ assert.equal((await fetch(base+'/go/A225',{redirect:'manual'})).status,404);
+ control.setControl({engineEnabled:true});
+ const job=control.claimBridge({worker:'candidate fixture',siteId:'A225'});
+ assert.equal(job.jobId,registered.validation.jobId);
+ const result=plane.receive({jobId:job.jobId,token:job.token,captures:[{url:entry,observedAt:'2026-11-10T10:00:00Z',body:'Admission fixture service plans and public product information'}]});
+ assert.equal(result.status,'awaiting_semantic_review');
+ assert.equal(store.getProposal(result.proposalId).patch.website.url,'https://admission.example/');
+ catalog.sync();
+ assert.equal((await fetch(base+'/api/airports/A225')).status,404);
+ assert.equal((await fetch(base+'/go/A225',{redirect:'manual'})).status,404);
+ const reviewed=await post('/api/admin/review',{id:result.proposalId,approved:true,expectedRevision:0,reviewer:'evidence reviewer'});
+ assert.equal(reviewed.status,200);
+ assert.equal((await reviewed.json()).publication.status,'published');
+ const published=await (await fetch(base+'/api/airports/A225')).json();
+ assert.equal(published.item.name,'Admission fixture');
+ assert(published.item.sources.some(source=>source.id===result.evidenceIds[0]));
+ assert.equal(catalog.sync().status,'unchanged');
+});
+
+test('first reviewed change keeps the value visitors actually saw before it',t=>{
+ const {store,catalog}=fixture(t),published=record();
+ catalog.importRecords({records:[published]});
+ store.seedSites([{id:published.id,entryUrl:'https://example.com/'}]);
+ const ev=store.saveEvidence({siteId:published.id,url:'https://example.com/plans',body:'Updated fixture',observedAt:'2026-11-10T00:00:00Z'});
+ const proposal=store.createProposal({siteId:published.id,patch:{pricing:{status:'observed',plans:[{name:'Revised',amount:125,billingPeriod:'年付',sourceIds:[ev.id]}]}},evidenceIds:[ev.id],expectedRevision:0});
+ assert.deepEqual(store.getSite(published.id).document,{});
+ store.reviewProposal(proposal.id,{approved:true,reviewer:'fixture reviewer',expectedRevision:0});
+ const [change]=store.listChanges();
+ assert.equal(change.before.pricing.plans[0].amount,120);
+ assert.equal(change.after.pricing.plans[0].amount,125);
+});
 
 test('initialized database sync overlays reviewed changes without seed or public files and remains unchanged on repeat',t=>{
  const{catalog,store,filename}=fixture(t),root=path.join(path.dirname(filename),'empty-runtime'),runtime=openCatalogDb({filename,store,root});

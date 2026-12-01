@@ -3,6 +3,7 @@ const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),
 const {makeCatalogServiceProvider}=require('../lib/catalog-service.cjs');
 const {readJsonObject}=require('../lib/read-utf8-json.cjs');
 const {makeNeedsSearch}=require('../lib/needs-search.cjs');
+const {readProxyIdentity,normalizeIp}=require('./proxy-identity.cjs');
 const deltaKeys=v=>{const k=Object.keys(v.patch||{}).filter(k=>['website','pricing','payment','refund','privacy','compatibility','promotions','trial','speed','stability','operatingHistory'].includes(k));return k.length?k:Object.keys(v.after||{});};
 const pick=(v,keys)=>Object.fromEntries(keys.filter(k=>v?.[k]!==undefined).map(k=>[k,v[k]]));
 function safeText(value){if(Array.isArray(value))return value.slice(0,40).map(safeText);if(typeof value!=='string')return value===null||typeof value==='number'||typeof value==='boolean'?value:undefined;return value.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[邮箱已隐藏]').replace(/((?:password|passwd|token|session|secret|authorization|密码|令牌)\s*[=:：]\s*)(?:Bearer\s+)?[^\s,;，；<>"']+/gi,'$1[已隐藏]');}
@@ -25,8 +26,60 @@ function publicFacts(document={}){
  if(core.payment?.statementObservations){out.payment.summary=safeText(core.payment.summary);out.payment.reason=safeText(core.payment.reason);out.payment.statementObservations=core.payment.statementObservations.map(o=>Object.fromEntries(Object.entries(pick(o,['methods','quote','observedAt','pageUpdatedAt','sourceUrl','sourceIds','evidenceLevel','checkoutObserved'])).map(([k,v])=>[k,safeText(v)])));}
  return safeFactUrls(out);
 }
-function publicSearch(data){return {...pick(data,['criterion','currency','maxMonthly','status','excludedCount','evidenceAsOf','limitations','reason','total','page','pages','snapshotId']),items:data.items.map(i=>({...pick(i,['id','name','comparison','unitPrices','matchingPlanCount','planKey']),plan:pick(i.plan,['name','amount','currency','billingPeriod','quota','quotaReset','observedAt','restrictions','sourceIds']),link:pick(i.link,['url','type','label','disclosure','verifiedAt'])}))};}
-function createServer({store,catalogDb,controlStore,measurementStore,registry=[],baseDir,serviceProvider=makeCatalogServiceProvider({baseDir}),syncPublication=()=>catalogDb?.sync(),publicationReady=()=>true,adminToken=process.env.ADMIN_TOKEN}={}){
+function publicSearch(data){return {...pick(data,['criterion','currency','maxMonthly','status','excludedCount','evidenceAsOf','limitations','reason','total','page','pages','snapshotId']),items:data.items.map(i=>({...pick(i,['id','name','comparison','unitPrices','matchingPlanCount','planKey','paymentSummary','refundSummary']),plan:pick(i.plan,['name','amount','currency','billingPeriod','quota','quotaReset','observedAt','restrictions','sourceIds']),link:pick(i.link,['url','type','label','disclosure','verifiedAt'])}))};}
+function createRateLimiter({windowMs=60000,max=180,maxKeys=2000}={}){
+ const buckets=new Map();
+ return function check(key){
+  const now=Date.now();
+  let entry=buckets.get(key);
+  if(!entry||now>=entry.resetAt){
+   if(buckets.size>=maxKeys){for(const[k,v]of buckets){if(now>=v.resetAt)buckets.delete(k);}if(buckets.size>=maxKeys)buckets.delete(buckets.keys().next().value);}
+   entry={count:0,resetAt:now+windowMs};
+   buckets.set(key,entry);
+  }
+  entry.count++;
+  return {allowed:entry.count<=max,retryAfterSec:Math.max(1,Math.ceil((entry.resetAt-now)/1000))};
+ };
+}
+function createServer({store,catalogDb,controlStore,measurementStore,registry=[],baseDir,serviceProvider=makeCatalogServiceProvider({baseDir}),syncPublication=()=>catalogDb?.sync(),publicationReady=()=>true,adminToken=process.env.ADMIN_TOKEN,proxyKey=null,secureAdminHost=process.env.ADMIN_HTTPS_HOST,rateLimit={}}={}){
+ const adminFailLimiter=createRateLimiter({windowMs:rateLimit.windowMs??60000,max:rateLimit.adminAuthFailMax??20});
+ const publicApiLimiter=createRateLimiter({windowMs:rateLimit.windowMs??60000,max:rateLimit.publicApiMax??240});
+ const submissionLimiter=createRateLimiter({windowMs:rateLimit.submissionWindowMs??3600000,max:rateLimit.submissionMax??10});
+ const adminSessions=new Map(),SESSION_TTL_MS=8*3600*1000,SESSION_COOKIE='airports_admin_session';
+ const parseCookies=hdr=>Object.fromEntries(String(hdr||'').split(';').map(p=>p.trim()).filter(Boolean).map(p=>{const i=p.indexOf('=');return i>0?[p.slice(0,i),p.slice(i+1)]:[p,''];}));
+ const getAdminSession=req=>{const sid=parseCookies(req.headers.cookie)[SESSION_COOKIE];if(!sid)return null;const s=adminSessions.get(sid);if(!s||Date.now()>=s.expiresAt){if(s)adminSessions.delete(sid);return null;}return {sid,...s};};
+ const staticCache=new Map();
+ const proxied=new WeakMap();
+ function proxyIdentity(req){if(!proxied.has(req))proxied.set(req,readProxyIdentity(req,proxyKey));return proxied.get(req);}
+ const clientIp=req=>proxyIdentity(req)?.ip||normalizeIp(req.socket?.remoteAddress)||'unknown';
+ const secureRequest=req=>proxyIdentity(req)?.secure||!!req.socket?.encrypted||
+  (!!secureAdminHost&&req.headers.host?.toLowerCase()===secureAdminHost.toLowerCase());
+ function sameOriginWrite(req,{requireOrigin=false}={}){
+  const fetchSite=req.headers['sec-fetch-site'];
+  if(fetchSite&&fetchSite!=='same-origin')return false;
+  const origin=req.headers.origin;
+  if(!origin)return !requireOrigin||fetchSite==='same-origin';
+  try{return origin===new URL((secureRequest(req)?'https://':'http://')+req.headers.host).origin;}catch{return false;}
+ }
+ const authorizedRequests=new WeakMap();
+ function authorizeAdmin(req,res){
+  if(authorizedRequests.has(req))return authorizedRequests.get(req);
+  if(!adminToken){send(res,503,{error:'管理员接口未配置'});return null;}
+  const provided=Buffer.from(req.headers.authorization||''),expected=Buffer.from('Bearer '+adminToken);
+  const bearerOk=provided.length===expected.length&&crypto.timingSafeEqual(provided,expected);
+  const cookieSession=bearerOk?null:getAdminSession(req);
+  if(!bearerOk&&!cookieSession){
+   const lim=adminFailLimiter(clientIp(req));
+   if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));send(res,429,{error:'认证失败次数过多，请稍后再试'});}
+   else send(res,401,{error:'需要管理员认证'});
+   return null;
+  }
+  if(!['GET','HEAD','OPTIONS'].includes(req.method)&&!sameOriginWrite(req,{requireOrigin:!!cookieSession})){
+   send(res,403,{error:'cross_site_write_rejected'});return null;
+  }
+  const context={bearerOk,cookieSession};authorizedRequests.set(req,context);
+  return context;
+ }
  const controlPlane=controlStore?require('./control-plane.cjs').createControlPlane({store,control:controlStore,catalogDb,profiles:registry,facts:publicFacts}):null;
  const catalogSearch=catalogDb&&makeNeedsSearch({rawExport:catalogDb.searchExport||catalogDb.rawExport});
  const gzip=require('node:util').promisify(require('node:zlib').gzip);
@@ -61,16 +114,52 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
   };
  }
  const send=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
+ async function publishReview(){
+  try{
+   const result=await syncPublication();
+   if(['published','unchanged'].includes(result?.status))return result;
+  }catch{}
+  return {status:'sync_failed',reason:'复核已保存，发布未成功；请重新同步现有资料。'};
+ }
  const server=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   try{
    const url=new URL(req.url,'http://localhost'),route=url.pathname;
+   if((req.method==='GET'||req.method==='HEAD')&&route==='/public-directory'){res.writeHead(302,{Location:'/'});return res.end();}
    if(req.method==='GET'&&route==='/api/mailbox-privacy'){res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});return res.end(require('./mailbox-privacy.cjs').policy);}
    if(req.method==='GET'&&route==='/api/measurement-status'){const state=measurementStore?.status();return send(res,200,{modules:{webEvidence:{status:'existing_reviewed_pipeline'},lineMeasurement:{status:state?.realMeasurementStatus||'NOT_CONFIGURED'},continuousProbe:{status:state?.realMeasurementStatus||'NOT_CONFIGURED'},historicalEvidence:{status:'available_identity_scoped_timeline'}},independentMeasurementConfigured:!!state?.realRouteReadyProfiles,automaticApproval:false,combinedScore:null});}
    if(route.startsWith('/api/admin/')){
     if(!adminToken)return send(res,503,{error:'管理员接口未配置'});
-    const provided=Buffer.from(req.headers.authorization||''),expected=Buffer.from('Bearer '+adminToken);
-    if(provided.length!==expected.length||!crypto.timingSafeEqual(provided,expected))return send(res,401,{error:'需要管理员认证'});
+    if(route==='/api/admin/auth/login'&&req.method==='POST'){
+     if(!sameOriginWrite(req))return send(res,403,{error:'cross_site_write_rejected'});
+     let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch{return send(res,400,{error:'无效 JSON'});}
+     const rawToken=typeof input.token==='string'?input.token:typeof input.password==='string'?input.password:'';
+     const pBuf=Buffer.from(rawToken),eBuf=Buffer.from(adminToken);
+     if(pBuf.length!==eBuf.length||!crypto.timingSafeEqual(pBuf,eBuf)){
+      const lim=adminFailLimiter(clientIp(req));
+      if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
+      return send(res,401,{error:'管理员令牌无效'});
+     }
+     const reviewer=String(input.reviewer||input.username||'admin').trim().slice(0,100)||'admin';
+     const sid=crypto.randomBytes(32).toString('hex'),expiresAt=Date.now()+SESSION_TTL_MS;
+     if(adminSessions.size>=200){const first=adminSessions.keys().next().value;if(first)adminSessions.delete(first);}
+     adminSessions.set(sid,{reviewer,expiresAt});
+     const secure=secureRequest(req)?'; Secure':'';
+     res.setHeader('Set-Cookie',`${SESSION_COOKIE}=${sid}; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}${secure}`);
+     return send(res,200,{authenticated:true,reviewer,expiresAt:new Date(expiresAt).toISOString()});
+    }
+    if(route==='/api/admin/auth/logout'&&req.method==='POST'){
+     const current=getAdminSession(req);
+     if(!sameOriginWrite(req,{requireOrigin:!!current}))return send(res,403,{error:'cross_site_write_rejected'});
+     if(current)adminSessions.delete(current.sid);
+     res.setHeader('Set-Cookie',`${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=0${secureRequest(req)?'; Secure':''}`);
+     return send(res,200,{authenticated:false});
+    }
+    const auth=authorizeAdmin(req,res);if(!auth)return;
+    const {bearerOk,cookieSession}=auth;
+    if(route==='/api/admin/auth/session'&&req.method==='GET'){
+     return send(res,200,{authenticated:true,mode:bearerOk?'bearer':'session_cookie',reviewer:cookieSession?.reviewer||null,expiresAt:cookieSession?new Date(cookieSession.expiresAt).toISOString():null});
+    }
     if(!store)return send(res,503,{error:'持久存储不可用'});
     if(route.startsWith('/api/admin/measurements')){try{if(await require('./measurement-api.cjs').handleMeasurementApi({req,res,url,send,measurements:measurementStore,catalogStore:store}))return;}catch(e){return send(res,e instanceof SyntaxError?400:409,{error:'measurement_request_rejected'});}}
     if(controlPlane){try{if(await controlPlane.handle(req,res,url,send))return;}catch(e){return send(res,e instanceof SyntaxError?400:409,{error:safeText(e.message).slice(0,250)});}}
@@ -81,13 +170,54 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
      if(url.searchParams.get('view')==='summary')return send(res,200,{updateService:update,database});
      return send(res,200,{updateService:update,database,jobs:(store.listJobs?.()||[]).map(j=>pick(j,['jobId','siteId','status','dueAt','finishedAt','leaseExpiresAt','error'])),proposals:(store.listProposals?.()||[]).map(p=>({...pick(p,['id','siteId','status','expectedRevision','createdAt','evidenceIds','reviewer']),patch:publicFacts(p.patch)})),checkpoints:(store.listEvidenceMetadata?.({checkpointsOnly:true})||(store.listEvidence?.()||[]).filter(e=>['verification_checkpoint','unverified_entry_candidate'].includes(e.kind))).map(e=>pick(e,['id','siteId','url','kind','observations']))});
     }
-    if(req.method==='GET'&&route==='/api/admin/referrals')return send(res,200,{items:store.listReferrals().map(v=>pick(v,['siteId','recordId','url','disclosure','evidenceId','status','owner','verifiedAt','sourceIds']))});
+    if(req.method==='GET'&&route==='/api/admin/candidates'){
+     const status=url.searchParams.get('status')||undefined;
+     const pageRaw=url.searchParams.get('page');
+     if(pageRaw!==null&&(!/^\d{1,5}$/.test(pageRaw)||Number(pageRaw)<1))return send(res,400,{error:'无效分页'});
+     const page=Number(pageRaw||1),limit=50;
+     return send(res,200,{page,...store.listCandidates({status,limit,offset:(page-1)*limit})});
+    }
+    if(req.method==='POST'&&route==='/api/admin/candidates/review'){
+     let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch{return send(res,400,{error:'无效 JSON'});}
+     if(typeof input.id!=='string'||!['approve','reject'].includes(input.decision)||typeof input.reviewer!=='string'||!input.reviewer.trim())return send(res,400,{error:'需要候选ID、审核决定及审核人'});
+     return send(res,200,store.reviewCandidate(input.id,{decision:input.decision,reviewer:input.reviewer,assignSiteId:input.assignSiteId}));
+    }
+    if(req.method==='GET'&&route==='/api/admin/referrals')return send(res,200,{items:store.listReferrals().map(v=>pick(v,['siteId','recordId','url','disclosure','evidenceId','status','owner','verifiedAt','sourceIds'])),coverage:store.referralCoverage?.()||null});
+    if(req.method==='DELETE'&&route==='/api/admin/referrals'){const siteId=url.searchParams.get('siteId');if(!siteId||siteId.length>100)return send(res,400,{error:'需要站点ID'});return send(res,200,store.deleteReferral(siteId));}
+    if(req.method==='GET'&&route==='/api/admin/referrals/stats'){
+     const daysRaw=url.searchParams.get('days');
+     const days=daysRaw&&/^\d{1,3}$/.test(daysRaw)?Number(daysRaw):30;
+     return send(res,200,store.listOutboundClickStats({days}));
+    }
+    if(req.method==='POST'&&route==='/api/admin/referrals/extract'){
+     let input={};try{input=await readJsonObject(req,{maxBytes:4096});}catch{}
+     return send(res,200,store.admitCollectedReferrals({siteId:typeof input.siteId==='string'?input.siteId:null,disclosure:typeof input.disclosure==='string'&&input.disclosure.trim()?input.disclosure.trim():undefined}));
+    }
+    if(req.method==='POST'&&route==='/api/admin/referrals/batch'){
+     let input;try{input=await readJsonObject(req,{maxBytes:65536});}catch{return send(res,400,{error:'无效 JSON'});}
+     if(!Array.isArray(input.items)||!input.items.length||input.items.length>100)return send(res,400,{error:'需要 1–100 条推荐链接'});
+     return send(res,200,store.batchSetReferrals(input.items));
+    }
+    if(req.method==='POST'&&route==='/api/admin/referrals/check'){
+     const refs=store.listReferrals().filter(r=>r.status==='verified_user_referral');
+     const report=await require('../lib/referral-health.cjs').checkAllReferrals(refs);
+     return send(res,200,report);
+    }
+    if(req.method==='POST'&&route==='/api/admin/review/auto-low-risk'){
+     let input={};try{input=await readJsonObject(req,{maxBytes:4096});}catch{}
+     const pct=Number.isFinite(Number(input.maxPriceDeltaPct))&&Number(input.maxPriceDeltaPct)>=0&&Number(input.maxPriceDeltaPct)<=0.2?Number(input.maxPriceDeltaPct):0.05;
+     const reviewer=typeof input.reviewer==='string'&&input.reviewer.trim()?input.reviewer.trim().slice(0,100):'auto_low_risk_policy';
+     const out=store.autoApproveLowRiskProposals({maxPriceDeltaPct:pct,reviewer});
+     let publication=null;
+     if(out.approvedCount>0){try{publication=await syncPublication();}catch{publication={status:'sync_failed'};}}
+     return send(res,200,{...out,publication});
+    }
     if(req.method==='GET'&&route==='/api/admin/evidence'){const id=url.searchParams.get('id');if(!id||id.length>200)return send(res,400,{error:'需要证据ID'});const evidence=store.getEvidence?store.getEvidence(id):store.listEvidence().find(item=>item.id===id),body=safeText(evidence?.body);return evidence?send(res,200,{item:{...pick(evidence,['id','siteId','url','sha256','kind','observations']),body,bodyRedacted:body!==evidence.body,sha256Basis:'original_retained_body',captureMetadata:controlStore?.listCaptureMetadata?.(id)||[]}}):send(res,404,{error:'证据不存在'});}
     if(req.method==='GET'&&route==='/api/admin/jobs'){
      const value=url.searchParams.get('page');
      if(value!==null&&(!/^\d{1,5}$/.test(value)||Number(value)<1))return send(res,400,{error:'无效分页'});
-     const page=Number(value),limit=50,rows=store.listJobs(page?{limit:limit+1,offset:(page-1)*limit}:undefined);
-     return send(res,200,{...(page?{page,hasMore:rows.length>limit}:{}),items:(page?rows.slice(0,limit):rows).map(v=>({...pick(v,['id','jobId','siteId','status','createdAt','dueAt','finishedAt','leaseExpiresAt','purpose','profileRevision','cancelRequested']),blockedReason:v.error?'collector_blocked_or_failed':null}))});
+     const page=Number(value),limit=page?50:200,rows=store.listJobs({limit:limit+1,offset:page?(page-1)*limit:0});
+     return send(res,200,{...(page?{page,hasMore:rows.length>limit}:{truncated:rows.length>limit}),items:rows.slice(0,limit).map(v=>({...pick(v,['id','jobId','siteId','status','createdAt','dueAt','finishedAt','leaseExpiresAt','purpose','profileRevision','cancelRequested']),blockedReason:v.error?'collector_blocked_or_failed':null}))});
     }
     if(req.method==='GET'&&route==='/api/admin/proposals'){
      const value=url.searchParams.get('page');
@@ -96,23 +226,67 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
       const page=Number(value),limit=50,rows=store.listProposalSummaries({limit:limit+1,offset:(page-1)*limit});
       return send(res,200,{page,hasMore:rows.length>limit,items:rows.slice(0,limit)});
      }
-     return send(res,200,{items:store.listProposals().map(v=>({...pick(v,['id','proposalId','siteId','status','expectedRevision','createdAt','evidenceIds']),patch:publicFacts(v.patch)}))});
+     const allProposals=store.listProposals(),capped=allProposals.slice(0,200);
+     return send(res,200,{truncated:allProposals.length>200,items:capped.map(v=>({...pick(v,['id','proposalId','siteId','status','expectedRevision','createdAt','evidenceIds']),patch:publicFacts(v.patch)}))});
     }
-    if(req.method==='POST'&&['/api/admin/run','/api/admin/review','/api/admin/referrals','/api/admin/sync'].includes(route)){
+    if(req.method==='POST'&&['/api/admin/run','/api/admin/review','/api/admin/review/batch','/api/admin/referrals','/api/admin/sync'].includes(route)){
      let input;
      try{input=await readJsonObject(req,{maxBytes:16384});}
      catch(error){return send(res,error.message==='请求过大'?413:400,{error:error.message==='请求过大'?'请求过大':'无效 JSON'});}
      if(route.endsWith('/sync')){if(!catalogDb)return send(res,503,{error:'规范数据库未配置'});return send(res,200,{result:await syncPublication(),updateService:updateService()});}
      if(route.endsWith('/referrals')){if(input.owner!=='user')return send(res,400,{error:'须明确确认推荐链接属于用户本人账号'});if(['siteId','url','disclosure','evidenceId'].some(k=>typeof input[k]!=='string'||!input[k].trim()||input[k].length>2000))return send(res,400,{error:'需要站点ID、完整推荐链接、利益披露及证据ID'});store.setReferral(pick(input,['siteId','url','disclosure','evidenceId']));return send(res,200,{status:'verified_user_referral'});}
      if(route.endsWith('/run')){if(input.publicReferencesOnly!==undefined&&typeof input.publicReferencesOnly!=='boolean'||input.publicReferencesOnly===true&&!input.siteId)return send(res,400,{error:'Explicit site and boolean public-reference scope required'});if(input.siteId!==undefined&&(typeof input.siteId!=='string'||input.siteId.length>100))return send(res,400,{error:'无效站点'});return send(res,202,{status:'queued',result:controlStore?(input.siteId?controlStore.enqueue({siteId:input.siteId,purpose:'collection',collectionScope:input.publicReferencesOnly===true?'public_references':'official',actor:'admin_run_api'}):controlStore.tickWeekly()):store.enqueueDue({siteId:input.siteId})});}
+     if(route==='/api/admin/review/batch'){
+      if(!Array.isArray(input.items)||!input.items.length||input.items.length>50||typeof input.approved!=='boolean'||typeof input.reviewer!=='string'||!input.reviewer.trim()||input.reviewer.length>100)return send(res,400,{error:'需要 1–50 条提案列表、复核决定及复核人'});
+      const results=[];let anyApproved=false;
+      for(const item of input.items){
+       if(!item||typeof item.id!=='string'||!Number.isSafeInteger(item.expectedRevision)){results.push({id:item?.id||null,ok:false,error:'invalid_item'});continue;}
+       try{const reviewed=store.reviewProposal(item.id,{approved:input.approved,expectedRevision:item.expectedRevision,reviewer:input.reviewer});if(input.approved)anyApproved=true;results.push({id:item.id,ok:true,siteId:reviewed.id,revision:reviewed.revision});}
+       catch(err){results.push({id:item.id,ok:false,error:safeText(err.message).slice(0,120)});}
+      }
+      const publication=anyApproved?await publishReview():null;
+      const successCount=results.filter(r=>r.ok).length;
+      return send(res,200,{results,successCount,approvedCount:input.approved?successCount:0,rejectedCount:input.approved?0:successCount,failedCount:results.length-successCount,publication});
+     }
      if(typeof input.id!=='string'||typeof input.approved!=='boolean'||!Number.isSafeInteger(input.expectedRevision)||typeof input.reviewer!=='string'||!input.reviewer.trim()||input.reviewer.length>100)return send(res,400,{error:'需要提案ID、复核决定、版本及复核人'});
-     const reviewed=store.reviewProposal(input.id,{approved:input.approved,expectedRevision:input.expectedRevision,reviewer:input.reviewer});let publication;try{publication=await syncPublication();}catch{publication={status:'sync_failed',reason:'复核已保存，发布未成功；请重新同步现有资料。'};}return send(res,200,{result:pick(reviewed,['id','proposalId','siteId','status','revision']),publication});
+     const reviewed=store.reviewProposal(input.id,{approved:input.approved,expectedRevision:input.expectedRevision,reviewer:input.reviewer});
+     const publication=input.approved?await publishReview():null;
+     return send(res,200,{result:pick(reviewed,['id','proposalId','siteId','status','revision']),publication});
     }
     return send(res,404,{error:'接口不存在'});
    }
+   if(req.method==='POST'&&route==='/api/submissions'){
+    const lim=submissionLimiter(clientIp(req));
+    if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'提交过于频繁，请稍后再试'});}
+    if(!store?.submitCandidate)return send(res,503,{error:'候选提交暂不可用'});
+    let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch(error){return send(res,error.message==='请求过大'?413:400,{error:error.message==='请求过大'?'请求过大':'无效 JSON'});}
+    try{
+     const out=store.submitCandidate({name:input.name,url:input.url,note:input.note,source:'public_submission'});
+     if(out.reason==='existing_candidate')return send(res,200,{duplicate:true,reason:'existing_candidate'});
+     return send(res,out.duplicate?200:201,out);
+    }
+    catch(error){return send(res,400,{error:safeText(error.message).slice(0,200)});}
+   }
    if(req.method!=='GET'&&req.method!=='HEAD')return send(res,405,{error:'仅支持 GET 和 HEAD'});
+   if(/^\/go\/A\d{3}$/.test(route)){
+    const siteId=route.slice('/go/'.length);
+    const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
+    let record=catalogDb?.detail?.(siteId,{facts:publicFacts})?.item||null;
+    if(!record&&!store?.approvedCandidate?.(siteId)){const s=store?.getSite?.(siteId);if(s)record={id:s.id,officialUrl:s.config?.entryUrl,coreInfo:{website:{url:s.config?.entryUrl}}};}
+    if(!record)return send(res,404,{error:'记录不存在'});
+    const target=require('../lib/needs-search.cjs').outbound(record,verifiedReferralLinks);
+    if(!target?.url)return send(res,404,{error:'暂无可用入口'});
+    try{store?.recordOutboundClick?.({siteId,linkType:target.type});}catch{}
+    res.writeHead(302,{Location:target.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
+    res.end();
+    return;
+   }
    if(route==='/health')return send(res,200,{status:'ok',service:'airports-deploy',ready:!!(publicationReady()&&catalogDb?.publication()),note:'/health is liveness; use /ready for readiness'});
    if(route==='/ready'){const ready=publicationReady()&&catalogDb?.publication();return send(res,ready?200:503,{status:ready?'ready':'waiting_for_publication'});}
+   if(['/api/stats','/api/catalog','/api/search','/api/changes'].includes(route)||route.startsWith('/api/airports/')){
+    const lim=publicApiLimiter(clientIp(req));
+    if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'请求过于频繁，请稍后再试'});}
+   }
    if(['/api/stats','/api/catalog'].includes(route)||route.startsWith('/api/airports/')){
     if(!catalogDb?.publication())return send(res,503,{error:'现有资料尚未导入规范数据库'});
     if(route==='/api/stats')return send(res,200,{...catalogDb.stats(),updateService:updateService()});
@@ -135,17 +309,42 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
    }
    if(route==='/api/search'){
     const query={};for(const[k,v]of url.searchParams){if(Object.hasOwn(query,k))return send(res,400,{error:'参数不能重复'});query[k]=v;}
+    if(catalogDb?.search)return send(res,200,publicSearch(catalogDb.search(query)));
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     if(catalogSearch)return send(res,200,publicSearch(catalogSearch.search(query,verifiedReferralLinks)));
     const base=serviceProvider(),service={evidenceAsOf:base.evidenceAsOf,rawExport(){const data=base.rawExport();const sites=store?.listSites?.()||[],changes=store?.listChanges?.()||[],proposals=store?.listProposals?.()||[];return {...data,catalog:data.catalog.filter(record=>!sites.length||sites.some(s=>(s.catalogId||s.recordId||s.id)===record.id)).map(record=>{const site=sites.find(s=>(s.catalogId||s.recordId||s.id)===record.id);if(!site)return record;const valid=require('../scripts/export-current-inventory.cjs').overlay(record,site,{changes:changes.map(c=>({...c,site_id:c.siteId,proposal_id:c.proposalId})),proposals:proposals.map(p=>({...p,site_id:p.siteId,expected_revision:p.expectedRevision,reviewed_at:p.reviewedAt}))});return{...record,coreInfo:valid.coreInfo};})};}};
     return send(res,200,publicSearch(makeNeedsSearch(service).search(query,verifiedReferralLinks)));
    }
-   if(route==='/api/changes')return send(res,200,{items:(store?.listChanges()||[]).map(v=>({...pick(v,['id','siteId','revision','createdAt','reviewedAt']),before:publicFacts(pick(v.before,deltaKeys(v))),after:publicFacts(pick(v.after,deltaKeys(v)))})),limitation:'仅展示已复核事实；原始页面及私有采集信息不公开。'});
+   if(route==='/api/changes'){
+    const pageRaw=url.searchParams.get('page'),limitRaw=url.searchParams.get('limit');
+    if(pageRaw!==null&&(!/^\d{1,5}$/.test(pageRaw)||Number(pageRaw)<1))return send(res,400,{error:'无效分页'});
+    if(limitRaw!==null&&(!/^\d{1,3}$/.test(limitRaw)||Number(limitRaw)<1||Number(limitRaw)>200))return send(res,400,{error:'无效每页条数'});
+    const page=Number(pageRaw||1),limit=Number(limitRaw||50);
+    const rows=store?.listChanges?.({limit:limit+1,offset:(page-1)*limit})||[];
+    const hasMore=rows.length>limit;
+    return send(res,200,{page,limit,hasMore,items:rows.slice(0,limit).map(v=>({...pick(v,['id','siteId','revision','createdAt','reviewedAt']),before:publicFacts(pick(v.before,deltaKeys(v))),after:publicFacts(pick(v.after,deltaKeys(v)))})),limitation:'仅展示已复核事实；原始页面及私有采集信息不公开。'});
+   }
    const files={'/':'index.html','/index.html':'index.html','/index.js':'index.js','/plan-conditions.js':'plan-conditions.js','/index.css':'index.css','/console':'console.html','/console.html':'console.html','/console.js':'console.js','/console.css':'console.css'};
-   if(files[route]){res.writeHead(200,{'Content-Type':route.endsWith('.js')?'text/javascript; charset=utf-8':route.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8'});res.end(fs.readFileSync(path.join(__dirname,'public',files[route])));return;}
+   if(files[route]){
+    let asset=staticCache.get(files[route]);
+    if(!asset){
+     const body=fs.readFileSync(path.join(__dirname,'public',files[route]));
+     const etag='"'+crypto.createHash('sha256').update(body).digest('hex').slice(0,16)+'"';
+     const contentType=route.endsWith('.js')?'text/javascript; charset=utf-8':route.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8';
+     const cacheControl=(route.endsWith('.js')||route.endsWith('.css'))?'public, max-age=60, must-revalidate':'no-cache';
+     asset={body,etag,contentType,cacheControl};
+     staticCache.set(files[route],asset);
+    }
+    if(req.headers['if-none-match']===asset.etag){res.writeHead(304,{'ETag':asset.etag,'Cache-Control':asset.cacheControl});res.end();return;}
+    res.writeHead(200,{'Content-Type':asset.contentType,'ETag':asset.etag,'Cache-Control':asset.cacheControl});
+    res.end(req.method==='HEAD'?undefined:asset.body);
+    return;
+   }
    send(res,404,{error:'路径不存在'});
   }catch(error){send(res,error.status===400?400:409,{error:error.status===400?error.message:'操作无法完成，请检查版本或任务状态'});}
- });return server;
+ });
+ server.authorizeAdmin=authorizeAdmin;
+ return server;
 }
 if(require.main===module){const {createStore}=require('./store.cjs'),{openCatalogDb}=require('./catalog-db.cjs');const store=createStore({filename:process.env.STORE_FILE||path.join(__dirname,'data','collector.sqlite')}),catalogDb=openCatalogDb({filename:store.filename,store}),measurementStore=require('./measurement-connection.cjs').openConfiguredMeasurementStore({filename:process.env.MEASUREMENT_STORE_FILE||path.join(path.dirname(store.filename),'measurements.sqlite')});if(!catalogDb.publication())catalogDb.sync();const{control,profiles}=require('./control-daemon.cjs').initializeControl({store});createServer({store,catalogDb,controlStore:control,measurementStore,registry:profiles}).listen(Number(process.env.PORT||8080),process.env.HOST||'127.0.0.1',()=>console.log('Airports service listening'));}
 module.exports={createServer,publicSearch,publicFacts};

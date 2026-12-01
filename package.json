@@ -12,8 +12,11 @@
     "collect:pipeline": "node scripts/collection-pipeline.cjs",
     "collect:report": "node scripts/collection.cjs report",
     "collect:validate": "node scripts/validate-collection.cjs",
+    "collect:audit": "node scripts/audit-catalog-gaps.cjs",
+    "collect:sites": "node scripts/run-site-collectors.cjs",
     "test": "node --test tests/*.test.cjs deploy-service/*.test.cjs",
-    "check": "node --check deploy-service/three-services/web.cjs && node --check deploy-service/three-services/public-gateway.cjs && node --check deploy-service/three-service-api.cjs && node --check deploy-service/server.cjs && node --check deploy-service/public/index.js && node --check deploy-service/public/console.js && node --check lib/catalog-service.cjs"
+    "check": "node --check deploy-service/three-services/web.cjs && node --check deploy-service/three-services/public-gateway.cjs && node --check deploy-service/three-service-api.cjs && node --check deploy-service/server.cjs && node --check deploy-service/public/index.js && node --check deploy-service/public/console.js && node --check lib/catalog-service.cjs && node --check lib/base-site-collector.cjs && node --check lib/site-collectors-factory.cjs && node --check scripts/run-site-collectors.cjs",
+    "discover:new": "node scripts/discover-new-airports.cjs --dry-run"
   },
   "keywords": [
     "airports",
@@ -23,8 +26,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "express": "^4.18.2",
-    "cors": "^2.8.5"
+    "express": "^4.18.2"
   },
   "engines": {
     "node": ">=22.13.0"

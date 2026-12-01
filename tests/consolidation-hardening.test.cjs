@@ -430,7 +430,7 @@ test('fresh empty SQLite cold-starts createThreeServiceApi with 200 stats/catalo
   assert.equal(refreshed.item.refund.summary, 'Synthetic reviewed refund policy');
 });
 
-test('console.js handles non-JSON payloads and surfaces friendly 401/403 Chinese error messages', async () => {
+test('console.js handles non-JSON payloads and surfaces friendly 403 Chinese error messages', async () => {
   const source = fs.readFileSync(path.join(ROOT, 'deploy-service/public/console.js'), 'utf8');
   const html = fs.readFileSync(path.join(ROOT, 'deploy-service/public/console.html'), 'utf8');
   const nodes = Object.fromEntries(
@@ -472,13 +472,14 @@ test('console.js handles non-JSON payloads and surfaces friendly 401/403 Chinese
         : {ok: false, status: 403, text: async () => JSON.stringify({error: 'FORBIDDEN'})}
   });
   vm.runInContext(source, context);
-  vm.runInContext("adminToken = 'valid-token-for-test';", context);
+  await vm.runInContext('initialSession', context);
+  vm.runInContext('authenticated = true;', context);
 
   await assert.rejects(() => vm.runInContext("api('/api/admin/status')", context), /未返回有效 JSON.*502/);
   mode = '403';
   await assert.rejects(
     () => vm.runInContext("api('/api/admin/status')", context),
-    /需要有效管理员令牌或权限不足.*403.*FORBIDDEN/
+    /需要管理员认证或权限不足.*403.*FORBIDDEN/
   );
 });
 
@@ -487,7 +488,7 @@ test('Dockerfile, .dockerignore files, compose.three-services.yaml, and Caddyfil
   assert.match(dockerfile, /^FROM node:24\.\d+\.\d+-bookworm-slim/m);
   assert.match(dockerfile, /scripts\/collector-completeness-audit\.cjs/);
   assert.match(dockerfile, /deploy-service\/biubiu-checkbox-geometry\.py/);
-  assert.match(dockerfile, /COPY deploy-service\/seed \/app\/deploy-service\/seed/);
+  assert.match(dockerfile, /COPY deploy-service\/seed\/manifest\.json \/app\/deploy-service\/seed\/manifest\.json/);
   assert.match(dockerfile, /mkdir -p \/data \/collector-state\/home/);
   assert.match(dockerfile, /chmod -R a\+rX,a-w \/app/);
   assert.match(dockerfile, /^USER node$/m);
@@ -517,10 +518,15 @@ test('Dockerfile, .dockerignore files, compose.three-services.yaml, and Caddyfil
     '!scripts/collector-completeness-audit.cjs',
     '!deploy-service/biubiu-checkbox-geometry.py',
     '!deploy-service/seed/',
-    '!deploy-service/seed/**',
+    '!deploy-service/seed/manifest.json',
     '!collection/*.cjs',
-    '!collection/*.mjs',
-    '!collection/*.json'
+    '!collection/*.json',
+    '!collection/challenge.mjs',
+    '!collection/knowledge-browser.mjs',
+    '!collection/native-read-link.mjs',
+    '!collection/passive-access-wait.mjs',
+    '!collection/verification-actions.mjs',
+    '!collection/visible-document.mjs'
   ]) {
     assert.ok(ignoreRules.includes(required), `Missing .dockerignore rule: ${required}`);
   }
@@ -529,7 +535,7 @@ test('Dockerfile, .dockerignore files, compose.three-services.yaml, and Caddyfil
   assert.equal((compose.match(/user: "1000:1000"/g) || []).length, 3);
   assert.match(compose, /HOME:\s*\/collector-state\/home/);
   assert.match(compose, /command: \[node, deploy-service\/three-service-api\.cjs\]\s+healthcheck:\s+test: \[CMD, node, deploy-service\/three-services\/healthcheck\.cjs, \/ready\]/);
-  assert.match(compose, /command: \[node, deploy-service\/three-services\/web\.cjs\]\s+healthcheck:\s+test: \[CMD, node, deploy-service\/three-services\/healthcheck\.cjs\]/);
+  assert.match(compose, /command: \[node, deploy-service\/three-services\/web\.cjs\]\s+healthcheck:\s+test: \[CMD, node, deploy-service\/three-services\/healthcheck\.cjs, \/ready\]/);
 
   const caddy = fs.readFileSync(path.join(ROOT, 'deploy-service/Caddyfile'), 'utf8');
   assert.match(caddy, /request_body\s*\{[\s\S]*max_size 9MB/);

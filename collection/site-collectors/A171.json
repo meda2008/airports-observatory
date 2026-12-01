@@ -56,5 +56,6 @@
   "readOnlyRecipe": "nicecc_pricing_readonly",
   "publicOnly": false,
   "accountReadOnly": true,
-  "reconcileVerifiedCheckpoints": true
+  "reconcileVerifiedCheckpoints": true,
+  "renderMode": "browser"
 }

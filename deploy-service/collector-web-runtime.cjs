@@ -1,12 +1,12 @@
 'use strict';
 // HTTP-only execution client. The API owns queues, parsing, proposals and SQLite.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {collectWithReferences,runDirectory,earlierPending}=require('./standalone-worker.cjs');
+const {collectWithReferences,runDirectory,earlierPending,collectorFailure,reportedSiteScope,validCollectorSiteId}=require('./standalone-worker.cjs');
 const {redact}=require('./standalone-collector.cjs');
 const {MAX_JSON_BYTES}=require('../lib/read-utf8-json.cjs');
 const {submissionPlan}=require('../lib/collector-submission.cjs');
 const pendingName='pending-submission.json',holdName='pending-submission-hold.json',retryName='pending-submission-retry.json';
-const indexName='pending-submission-index.json';
+const indexName='pending-submission-index.json',rejectionName='pending-submission-rejection.json';
 const pendingReplayLimit=2,pendingReplayWindowMs=5000;
 const terminalRuns=new Set(['completed','blocked','awaiting_semantic_review','review_approved','review_rejected','cancelled']);
 function writeAtomic(file,value,{exclusive=false}={}){
@@ -49,28 +49,59 @@ function createWebTransport({baseUrl=process.env.INTERNAL_API_URL||'http://api:8
  const secret=token||(tokenFile?fs.readFileSync(tokenFile,'utf8').trim():'');if(!secret)throw Error('collector_token_required');
  return async(op,input={},batchBody)=>{let response;try{response=await fetchImpl(new URL('/internal/web-collector/'+op,base),{method:'POST',headers:{authorization:'Bearer '+secret,'content-type':op==='receivebatches'?'application/x-ndjson':'application/json'},body:batchBody??JSON.stringify(input),signal:AbortSignal.timeout(timeoutMs),redirect:'error'});}catch(error){throw require('../lib/service-api-recovery.cjs').wrap(error);}let data;try{data=await response.json();}catch(cause){const wrapped=require('../lib/service-api-recovery.cjs').wrap(cause);if(require('../lib/service-api-recovery.cjs').transient(wrapped))throw wrapped;const error=Error('collector_api_response_invalid');error.status=response.status;throw error;}if(!response.ok){const error=Error(data.error||'collector_api_request_failed');error.status=response.status;throw error;}return data;};
 }
-function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFactory,collect,output=process.env.STANDALONE_OUTPUT_DIR||path.join(__dirname,'data/web-evidence'),sessionDir=process.env.STANDALONE_SESSION_DIR,credentialsFile=process.env.CREDENTIALS_FILE,workerName='collector-web',jobBudgetMs=Number(process.env.STANDALONE_JOB_BUDGET_MS||35000),renewMs=20000,clock=Date.now,log=value=>console.log(JSON.stringify(value))}={}){
+function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFactory,collect,output=process.env.STANDALONE_OUTPUT_DIR||path.join(__dirname,'data/web-evidence'),sessionDir=process.env.STANDALONE_SESSION_DIR,credentialsFile=process.env.CREDENTIALS_FILE,workerName='collector-web',jobBudgetMs=Number(process.env.STANDALONE_JOB_BUDGET_MS||35000),renewMs=20000,clock=Date.now,configuredScope,log=value=>console.log(JSON.stringify(value))}={}){
  if(!Number.isInteger(jobBudgetMs)||jobBudgetMs<1000||jobBudgetMs>180000)throw Error('invalid_standalone_job_budget');
  request||=createWebTransport({baseUrl,token,tokenFile,fetchImpl});
  browserFactory||=async()=>require('playwright').chromium.launch({headless:true,timeout:20000});
- let browser=null,stopping=false,active=0;
+ const shutdown=new AbortController();
+ let browser=null,browserPromise=null,stopPromise=null,active=0;
+ const stopping=()=>shutdown.signal.aborted;
+ const checkRunning=()=>shutdown.signal.throwIfAborted();
  const safeLog=value=>{try{log(value);}catch{}};
- const beat=async(status,reason)=>{try{await request('heartbeat',{status,details:{runnerName:workerName,executionMode:'standalone',browser:'service_headless',active,paymentAllowed:false,reason:reason||null}});}catch{safeLog({service:'standalone_collector',status:'heartbeat_deferred'});}};
+ const fixedScope=configuredScope&&reportedSiteScope(configuredScope);
+ let scope=fixedScope||{};
+ const beat=async(status,reason)=>{try{await request('heartbeat',{status,details:{runnerName:workerName,executionMode:'standalone',browser:'service_headless',active,paymentAllowed:false,reason:reason||null,...scope}});}catch{safeLog({service:'standalone_collector',status:'heartbeat_deferred'});}};
  function holdPending(dir,reason,item,details={}){
   const marker={status:'submission_held',reason,at:new Date().toISOString(),...(item&&{siteId:item.siteId,jobId:item.jobId,runId:item.runId}),...details};
   try{writeAtomic(path.join(dir,holdName),marker,{exclusive:true});}
   catch(error){if(error.code!=='EEXIST')safeLog({service:'standalone_collector',status:'submission_hold_write_deferred',directory:path.basename(dir)});return;}
   safeLog({service:'standalone_collector',directory:path.basename(dir),...marker});
  }
+ async function cancelPending(item,dir,pending,alreadyCancelled=null){
+  if(pending){
+   try{fs.copyFileSync(pending,path.join(dir,'cancelled-pending-submission.json'),fs.constants.COPYFILE_EXCL);}
+   catch(error){if(error.code!=='EEXIST')throw error;}
+  }
+  const ack=alreadyCancelled||await request('cancel',{jobId:item.jobId,token:item.packet.token,actor:workerName});
+  if(ack?.status!=='cancelled')throw Error('invalid_cancellation_response');
+  return ack;
+ }
+ async function rejectPending(item,dir,pending){
+  const type='collector_evidence_rejected';
+  try{writeAtomic(path.join(dir,rejectionName),{reason:type},{exclusive:true});}catch(error){if(error.code!=='EEXIST')throw error;}
+  try{
+   const accepted=await request('complete',{jobId:item.jobId,token:item.packet.token,status:'blocked',blocker:type,
+    checkpoint:{type,stage:'submission',reason:'原文未通过证据校验，已保留待复核',requestedAction:'核对原始留存证据后显式恢复'},actor:workerName});
+   if(accepted?.status!=='blocked')throw Error('invalid_evidence_rejection_response');
+   holdPending(dir,type,item);
+   return {status:'blocked',checkpoint:type};
+  }catch(error){
+   if(collectorFailure(error)==='collector_cancellation_requested')return {status:(await cancelPending(item,dir,pending)).status};
+   throw error;
+  }
+ }
  async function replayPending(item,dir,pending){
   let transport=submissionPlan(item.packet);
   if(!transport.op)return {holdReason:'submission_payload_too_large',details:{bytes:transport.bytes,maxBytes:MAX_JSON_BYTES}};
   const run=await request('run',{runId:item.runId});
-  if(['cancel_requested','cancelled'].includes(run?.status)){
-   const archived=path.join(dir,'cancelled-pending-submission.json');
-   if(!fs.existsSync(archived))fs.copyFileSync(pending,archived,fs.constants.COPYFILE_EXCL);
-   if(run.status==='cancelled')return {accepted:run};
-   return {accepted:await request('cancel',{jobId:item.jobId,token:item.packet.token,actor:workerName})};
+  if(['cancel_requested','cancelled'].includes(run?.status))return {accepted:await cancelPending(item,dir,pending,run.status==='cancelled'?run:null)};
+  checkRunning();
+  if(fs.existsSync(path.join(dir,rejectionName))){
+   if(run?.status==='leased'||run?.status==='running'){
+    const accepted=await rejectPending(item,dir,pending);
+    return {accepted,keepPending:accepted.status==='blocked'};
+   }
+   return {holdReason:'collector_evidence_rejected'};
   }
   if(terminalRuns.has(run?.status))return {accepted:run};
   if(run?.status==='failed')return {holdReason:'run_failed'};
@@ -80,9 +111,7 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
   if(!leaseUnavailable){
    try{await request('renew',{jobId:item.jobId,token:item.packet.token,leaseMs:180000});}
    catch(error){
-    const lost=['collector_lease_unavailable','Bridge lease lost','Entry discovery lease lost','Entry discovery lease expired'].includes(error?.message);
-    // The internal API also returns 409 for retryable failures. It alone cannot establish expiry.
-    if(!lost)throw error;
+    if(collectorFailure(error)!=='collector_lease_unavailable')throw error;
     leaseUnavailable=true;
    }
   }
@@ -92,7 +121,13 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
    transport=submissionPlan(item.packet);
    if(!transport.op)return {holdReason:'submission_payload_too_large',details:{bytes:transport.bytes,maxBytes:MAX_JSON_BYTES}};
   }
-  return {accepted:await request(transport.op,item.packet,transport.body)};
+  checkRunning();
+  try{return {accepted:await request(transport.op,item.packet,transport.body)};}
+  catch(error){
+   if(collectorFailure(error)!=='collector_evidence_rejected')throw error;
+   const accepted=await rejectPending(item,dir,pending);
+   return {accepted,keepPending:accepted.status==='blocked'};
+  }
  }
  async function replaceRetainedLease(item,dir,pending){
   const {job}=await request('recoverretained',{jobId:item.jobId,token:item.packet.token,worker:workerName})||{};
@@ -160,7 +195,7 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
   const heldJobIds=new Set();
   for(const [index,{dir,pending,item:loaded,identity,retryFile,retry}] of ready.entries()){
    // A slow replay uses the usual API timeout. Leave the next packet for a later pass.
-   if(index&&clock()-startedAt>=pendingReplayWindowMs)break;
+   if(stopping()||(index&&clock()-startedAt>=pendingReplayWindowMs))break;
    let item;
    try{
     item=loaded||readPending(fs.readFileSync(pending));
@@ -169,21 +204,26 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
      heldJobIds.add(identity.jobId);
      continue;
     }
-    const {accepted,holdReason,details}=await replayPending(item,dir,pending);
+    const {accepted,holdReason,details,keepPending}=await replayPending(item,dir,pending).catch(async error=>{
+     if(collectorFailure(error)!=='collector_cancellation_requested')throw error;
+     return {accepted:await cancelPending(item,dir,pending)};
+    });
     if(holdReason){
      holdPending(dir,holdReason,item,details);
      heldJobIds.add(identity.jobId);
      continue;
     }
     if(!terminalRuns.has(accepted?.status))throw Error('invalid_pending_submission_response');
-    const result={siteId:item.siteId,jobId:item.jobId,runId:item.runId,status:accepted.status,acceptanceRecoveredFromApi:true};
+    const result={siteId:item.siteId,jobId:item.jobId,runId:item.runId,status:accepted.status,acceptanceRecoveredFromApi:true,...(accepted.partialReparse&&{partialReparse:accepted.partialReparse})};
     if(!fs.existsSync(path.join(dir,'accepted.json')))fs.writeFileSync(path.join(dir,'accepted.json'),JSON.stringify(result,null,2),{flag:'wx',mode:0o600});
     fs.rmSync(retryFile,{force:true});
-    fs.unlinkSync(pending);
+    if(!keepPending)fs.unlinkSync(pending);
     return {result};
    }catch(error){
-    if([400,413,415,422].includes(error?.status)){
-     holdPending(dir,'api_rejected_pending_packet',item);
+    const failure=collectorFailure(error);
+    const leaseRejected=failure==='collector_lease_conflict'||failure==='collector_lease_unavailable';
+    if(leaseRejected||[400,413,415,422].includes(error?.status)){
+     holdPending(dir,leaseRejected?failure:'api_rejected_pending_packet',item);
      heldJobIds.add(identity.jobId);
      continue;
     }
@@ -201,19 +241,29 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
   return {deferred};
  }
  async function ensureBrowser(){
+  checkRunning();
   if(browser?.isConnected?.()===false)browser=null;
   if(browser)return browser;
-  const instance=await browserFactory();
-  browser=instance;
-  instance.once?.('disconnected',()=>{if(browser===instance)browser=null;});
+  browserPromise??=Promise.resolve().then(browserFactory).then(instance=>{
+   browser=instance;
+   instance.once?.('disconnected',()=>{if(browser===instance)browser=null;});
+   return instance;
+  }).finally(()=>{browserPromise=null;});
+  const instance=await browserPromise;
+  checkRunning();
   return instance;
  }
- async function runOne({siteId}={}){
-  const settings=await request('control');if(stopping||!settings.engineEnabled||settings.executionMode!=='standalone'){await beat('paused','execution_disabled_or_other_mode');return{status:'paused'};}
+ async function runOne({siteId=fixedScope?.siteId??undefined}={}){
+  if(stopping())return {status:'paused'};
+  if(siteId!=null&&!validCollectorSiteId(siteId)||fixedScope?.siteIds&&!fixedScope.siteIds.includes(siteId)||fixedScope?.siteId&&fixedScope.siteId!==siteId)throw Error('invalid_collector_site_scope');
+  scope=fixedScope||reportedSiteScope({siteId:siteId??null});
+  const settings=await request('control');if(stopping()||!settings.engineEnabled||settings.executionMode!=='standalone'){await beat('paused',stopping()?'service_stopped':!settings.engineEnabled?'execution_paused':'mode_mismatch');return{status:'paused'};}
   const protectedEntries=[],pendingJobIds=new Set();
   const {result:recovered,deferred}=await recoverPending(siteId,protectedEntries,pendingJobIds);
-  if(recovered)return recovered;
+  if(recovered){await beat(stopping()?'paused':'connected',stopping()?'service_stopped':null);return recovered;}
+  if(stopping())return {status:'paused'};
   const claimed=await request('claim',{worker:workerName,siteId,leaseMs:180000,...(pendingJobIds.size&&{pendingJobIds:[...pendingJobIds]})}),job=claimed?.job;
+  if(stopping())return {status:'paused'};
   if(!job){await beat('connected');return deferred||{status:'idle'};}
   const primaryDir=runDirectory(output,job);
   const pendingFile=path.join(primaryDir,pendingName);
@@ -230,8 +280,12 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
     const accepted=await request('complete',{jobId:job.jobId,token:job.token,status:'blocked',blocker:type,checkpoint,actor:workerName});
     if(accepted?.status!=='blocked')throw Error('invalid_retained_submission_checkpoint_response');
     result={...identity,status:accepted.status,checkpoint:type};
-   }catch{
+   }catch(error){
     result={...identity,status:'submission_deferred',reason:type};
+    if(collectorFailure(error)==='collector_cancellation_requested')try{
+     await cancelPending({...identity,packet:{token:job.token}});
+     result={...identity,status:'cancelled',reason:'operator_cancelled'};
+    }catch{}
    }
    safeLog({service:'standalone_collector',...result});
    return result;
@@ -248,17 +302,17 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
    }).finally(()=>{renewal=null;});
   }
   const timer=setInterval(()=>{
-   if(stopping||renewal||leaseError)return;
-   void renew().then(()=>{heartbeat??=beat('connected').finally(()=>{heartbeat=null;});},()=>{});
+   if(stopping()||renewal||leaseError)return;
+   void renew().then(()=>{if(!stopping())heartbeat??=beat('connected').finally(()=>{heartbeat=null;});},()=>{});
   },renewMs);
-  const beforePage=async()=>{if(stopping)throw Error('standalone_execution_paused');if(leaseError)throw leaseError;const current=await request('control');if(stopping||!current.engineEnabled||current.executionMode!=='standalone')throw Error('standalone_execution_paused');await renew();};
+  const beforePage=async()=>{if(leaseError)throw leaseError;checkRunning();const current=await request('control');checkRunning();if(!current.engineEnabled||current.executionMode!=='standalone')throw Error('standalone_execution_paused');await renew();checkRunning();};
   try{
    await beat('connected');
    const prior=earlierPending(output,job,dir),guard=claimed.partialReparseGuard;
    if(prior||guard)material={captures:[],checkpoint:{type:guard?'retained_partial_reparse_requires_recovery':'retained_submission_requires_recovery',url:job.site.config.entryUrl,stage:'storage_recovery',reason:'已有原文或重解析任务待恢复；保留原件，不重复网络采集',requestedAction:'复核原任务与原文后显式恢复'},capabilities:{},retainedSubmissionGuard:true};
    else if(job.retainedCaptures){await beforePage();material={captures:job.retainedCaptures,checkpoint:null,retainedReplay:true,ordersCreated:0,paymentExecuted:false};}
-   else{await beforePage();try{activeBrowser=await ensureBrowser();}catch(error){browserFailed=true;throw error;}material=job.discoveryOnly||job.entryDiscovery?await require('./entry-discovery.cjs').collectEntryDiscovery(job,{browser:activeBrowser,jobBudgetMs,beforePage}):await collectWithReferences(job.site,{browser:activeBrowser,collect,credentialsFile,sessionDir,jobBudgetMs,beforePage,webEgressProfile:job.webEgressProfile,prior:claimed.prior||{}});}
-   if(activeBrowser?.isConnected?.()===false){browserFailed=true;throw Error('collector_browser_unavailable');}
+   else{await beforePage();try{activeBrowser=await ensureBrowser();}catch(error){browserFailed=!stopping();throw error;}const options={browser:activeBrowser,jobBudgetMs,beforePage,signal:shutdown.signal};material=job.discoveryOnly||job.entryDiscovery?await require('./entry-discovery.cjs').collectEntryDiscovery(job,options):await collectWithReferences(job.site,{...options,collect,credentialsFile,sessionDir,webEgressProfile:job.webEgressProfile,prior:claimed.prior||{}});}
+   if(!stopping()&&activeBrowser?.isConnected?.()===false){browserFailed=true;throw Error('collector_browser_unavailable');}
    const captures=material.captures||[];
    if(material.ordersCreated||material.paymentExecuted)throw Error('read_only_collection_contract_violated');
    for(const [i,c]of captures.entries())fs.writeFileSync(path.join(dir,'capture-'+i+'.json'),JSON.stringify({...c,sha256:crypto.createHash('sha256').update(c.body).digest('hex')},null,2),{flag:'wx',mode:0o600});
@@ -268,6 +322,8 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
    const transport=submissionPlan(packet),{bytes}=transport,oversized=!transport.op;
    writeAtomic(attemptPending,{...identity,state:oversized?'submission_held':'pending_api_submission',packet},{exclusive:true});retained=true;
    savePendingIndex(dir,identity,fs.statSync(attemptPending));
+   if(leaseError)throw leaseError;
+   checkRunning();
    if(oversized){
     const type='submission_payload_too_large';
     holdPending(dir,type,identity,{bytes,maxBytes:MAX_JSON_BYTES});
@@ -279,25 +335,59 @@ function createWebCollector({request,baseUrl,token,tokenFile,fetchImpl,browserFa
    clearInterval(timer);
    await beforePage();const accepted=await request(transport.op,packet,transport.body);
    if(!terminalRuns.has(accepted?.status))throw Error('invalid_pending_submission_response');
-   result={siteId:job.siteId,jobId:job.jobId,runId:job.runId,status:accepted.status,proposalId:accepted.proposalId||null,checkpoint:material.checkpoint?.type||null};
+   result={siteId:job.siteId,jobId:job.jobId,runId:job.runId,status:accepted.status,proposalId:accepted.proposalId||null,checkpoint:material.checkpoint?.type||null,...(accepted.partialReparse&&{partialReparse:accepted.partialReparse})};
    fs.writeFileSync(path.join(dir,'accepted.json'),JSON.stringify(result,null,2),{flag:'wx',mode:0o600});fs.unlinkSync(attemptPending);
   }catch(error){
-   browserFailed||=activeBrowser?.isConnected?.()===false;
-   result={siteId:job.siteId,jobId:job.jobId,runId:job.runId,status:retained?'submission_deferred':browserFailed?'failed':'blocked',reason:browserFailed?'collector_browser_unavailable':redact(error.message).slice(0,300)};
-   if(error.message==='Job cancellation requested')try{const ack=await request('cancel',{jobId:job.jobId,token:job.token,actor:workerName});result.status=ack.status;}catch{}
-   else if(!retained&&browserFailed)try{await request('complete',{jobId:job.jobId,token:job.token,status:'failed',blocker:'collector_browser_unavailable',actor:workerName});}catch{}
-   else if(!retained)try{await request('complete',{jobId:job.jobId,token:job.token,status:'blocked',blocker:'standalone_execution_error',checkpoint:{type:'standalone_execution_error',url:job.site.config.entryUrl,stage:'runtime',reason:result.reason,requestedAction:'修复本站执行错误后恢复'},actor:workerName});}catch{}
+   clearInterval(timer);
+   await renewal?.catch(()=>{});
+   if(collectorFailure(leaseError)==='collector_cancellation_requested')error=leaseError;
+   const failure=collectorFailure(error),item={siteId:job.siteId,jobId:job.jobId,runId:job.runId,packet:{token:job.token}},pending=retained?attemptPending:null;
+   result={siteId:item.siteId,jobId:item.jobId,runId:item.runId,status:'submission_deferred',reason:failure||redact(error.message).slice(0,300)};
+   const recordCancellation=async(ack)=>{
+    result.status=ack.status;result.reason='operator_cancelled';
+    writeAtomic(path.join(dir,'accepted.json'),result,{exclusive:true});
+    if(pending)fs.unlinkSync(pending);
+   };
+   if(failure==='collector_cancellation_requested'){
+    try{await recordCancellation(await cancelPending(item,dir,pending));}catch{}
+   }else if(failure==='collector_lease_conflict'||failure==='collector_lease_unavailable'){
+    result.status=retained?'submission_deferred':'result_rejected';
+    if(retained&&(failure==='collector_lease_conflict'||!job.retainedCaptures))holdPending(dir,failure,item);
+   }else if(failure==='collector_evidence_rejected'&&retained){
+    try{const rejected=await rejectPending(item,dir,pending);if(rejected.status==='cancelled')await recordCancellation(rejected);else Object.assign(result,rejected);}catch{}
+   }else if(stopping()){
+    result.status=retained?'submission_deferred':'paused';result.reason='collector_stopping';
+   }else if(!retained&&error!==leaseError&&!require('../lib/service-api-recovery.cjs').transient(error)){
+    browserFailed||=activeBrowser?.isConnected?.()===false;
+    const status=browserFailed?'failed':'blocked',type=browserFailed?'collector_browser_unavailable':'standalone_execution_error';
+    if(browserFailed)result.reason=type;
+    const checkpoint=browserFailed?null:{type,url:job.site.config.entryUrl,stage:'runtime',reason:result.reason,requestedAction:'修复本站执行错误后恢复'};
+    try{await request('complete',{jobId:job.jobId,token:job.token,status,blocker:type,checkpoint,actor:workerName});result.status=status;}
+    catch(completeError){if(collectorFailure(completeError)==='collector_cancellation_requested')try{await recordCancellation(await cancelPending(item,dir,pending));}catch{}}
+   }
    fs.writeFileSync(path.join(dir,'runtime-error.json'),JSON.stringify(result,null,2),{flag:'wx',mode:0o600});
-  }finally{clearInterval(timer);await renewal?.catch(()=>{});await heartbeat;active--;await beat(stopping?'paused':'connected');safeLog({service:'standalone_collector',...result});}
+  }finally{clearInterval(timer);await renewal?.catch(()=>{});await heartbeat;active--;await beat(stopping()?'paused':'connected');safeLog({service:'standalone_collector',...result});}
   return result;
  }
- async function stop(){stopping=true;if(browser){await browser.close();browser=null;}await beat('paused','service_stopped');}
+ function stop(){
+  shutdown.abort(Error('collector_stopping'));
+  return stopPromise??=(async()=>{
+   await browserPromise?.catch(()=>{});
+   const instance=browser;browser=null;
+   try{await instance?.close();}finally{await beat('paused','service_stopped');}
+  })();
+ }
  return{runOne,stop};
 }
 async function runCollectorLoop({signal,siteId=process.env.COLLECTOR_SITE_ID,siteIds=process.env.COLLECTOR_SITE_IDS?.split(',').filter(Boolean)||[],pollMs=Number(process.env.STANDALONE_POLL_MS||15000),retryWait=require('../lib/service-api-recovery.cjs').wait,...options}={}){
  if(!Number.isInteger(pollMs)||pollMs<1000||pollMs>3600000)throw Error('invalid_standalone_poll_interval');
- if(!Array.isArray(siteIds)||siteIds.length>20||siteIds.some(id=>!/^A\d{3}$/.test(id))||new Set(siteIds).size!==siteIds.length)throw Error('invalid_collector_site_scope');
- const assistController=new AbortController(),stopAssist=()=>assistController.abort();signal?.addEventListener('abort',stopAssist,{once:true});const assistRequest=options.request||createWebTransport(options);const assistance=require('./browser-assistance-runtime.cjs').runAssistanceLoop({request:assistRequest,signal:assistController.signal});
- let cursor=0,retryAttempt=0;const runner=createWebCollector(options);try{while(!signal?.aborted){try{const selected=siteId||siteIds.length&&siteIds[cursor++%siteIds.length]||undefined;const result=await runner.runOne({siteId:selected});if(retryAttempt)require('../lib/service-api-recovery.cjs').report('standalone_collector','api_recovered',retryAttempt,options.log);retryAttempt=0;if((!result.jobId||result.status==='submission_deferred')&&!signal?.aborted)await new Promise(resolve=>{const done=()=>{clearTimeout(timer);signal?.removeEventListener('abort',done);resolve();},timer=setTimeout(done,pollMs);signal?.addEventListener('abort',done,{once:true});});}catch(error){if(signal?.aborted)break;if(!require('../lib/service-api-recovery.cjs').transient(error))throw error;retryAttempt++;if(retryAttempt===1||retryAttempt%10===0)require('../lib/service-api-recovery.cjs').report('standalone_collector','api_retry_wait',retryAttempt,options.log);await retryWait(retryAttempt,signal);}}}finally{stopAssist();signal?.removeEventListener('abort',stopAssist);await assistance;await runner.stop();}
+ if(siteId!=null&&siteId!==''&&!validCollectorSiteId(siteId)||!Array.isArray(siteIds)||siteIds.length>20||!siteIds.every(validCollectorSiteId)||new Set(siteIds).size!==siteIds.length)throw Error('invalid_collector_site_scope');
+ if(signal?.aborted)return;
+ const configuredScope=siteId?{siteId}:siteIds.length?{siteIds}:{siteId:null};
+ const runner=createWebCollector({...options,configuredScope}),assistController=new AbortController();
+ const stop=()=>{assistController.abort();void runner.stop().catch(()=>{});};
+ signal?.addEventListener('abort',stop,{once:true});
+ const assistRequest=options.request||createWebTransport(options),assistance=require('./browser-assistance-runtime.cjs').runAssistanceLoop({request:assistRequest,signal:assistController.signal});
+ let cursor=0,retryAttempt=0;try{while(!signal?.aborted){try{const selected=siteId||siteIds.length&&siteIds[cursor++%siteIds.length]||undefined;const result=await runner.runOne({siteId:selected});if(retryAttempt)require('../lib/service-api-recovery.cjs').report('standalone_collector','api_recovered',retryAttempt,options.log);retryAttempt=0;if((!result.jobId||result.status==='submission_deferred')&&!signal?.aborted)await new Promise(resolve=>{const done=()=>{clearTimeout(timer);signal?.removeEventListener('abort',done);resolve();},timer=setTimeout(done,pollMs);signal?.addEventListener('abort',done,{once:true});});}catch(error){if(signal?.aborted)break;if(!require('../lib/service-api-recovery.cjs').transient(error))throw error;retryAttempt++;if(retryAttempt===1||retryAttempt%10===0)require('../lib/service-api-recovery.cjs').report('standalone_collector','api_retry_wait',retryAttempt,options.log);await retryWait(retryAttempt,signal);}}}finally{stop();signal?.removeEventListener('abort',stop);await Promise.all([assistance,runner.stop()]);}
 }
 module.exports={createWebTransport,createWebCollector,runCollectorLoop};

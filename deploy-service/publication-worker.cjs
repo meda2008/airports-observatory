@@ -1,11 +1,11 @@
 'use strict';
 const {Worker,parentPort,workerData}=require('node:worker_threads');
 
-function openPublicationWorker({filename,root}){
+function openPublicationWorker({filename,root,allowRetainedInputs}){
  const pending=new Map();
  let worker,closed=false,closing,sequence=0;
  function start(){
-  const current=new Worker(__filename,{workerData:{filename,root}});
+  const current=new Worker(__filename,{workerData:{filename,root,allowRetainedInputs}});
   function failed(){
    if(worker!==current)return;
    worker=null;
@@ -14,12 +14,21 @@ function openPublicationWorker({filename,root}){
   }
   current.once('error',failed);
   current.once('exit',failed);
-  current.on('message',({id,result,ok})=>{
+  current.on('message',({id,result,ok,error:workerError})=>{
    const request=pending.get(id);
    if(worker!==current||!request)return;
    pending.delete(id);
    if(!pending.size&&!closed)current.unref();
-   if(ok)request.resolve(result);else request.reject(Error('publication_sync_failed'));
+   if(ok)request.resolve(result);
+   else{
+    const err=Error('publication_sync_failed');
+    if(workerError&&typeof workerError==='object'){
+     if(typeof workerError.code==='string'&&workerError.code)err.workerCode=workerError.code;
+     if(typeof workerError.name==='string'&&workerError.name)err.workerName=workerError.name;
+     if(typeof workerError.message==='string'&&workerError.message)err.workerMessage=workerError.message;
+    }
+    request.reject(err);
+   }
   });
   current.unref();
   return current;
@@ -50,10 +59,10 @@ function openPublicationWorker({filename,root}){
 }
 
 if(parentPort&&workerData){
- const {filename,root}=workerData;
+ const {filename,root,allowRetainedInputs}=workerData;
  const store=require('./store.cjs').createStore({filename});
- const catalog=require('./catalog-db.cjs').openCatalogDb({filename,store,root});
- const publisher=require('./publisher.cjs').createPublisher({store,catalog,root});
+ const catalog=require('./catalog-db.cjs').openCatalogDb({filename,store,root,allowRetainedInputs});
+ const publisher=require('./publisher.cjs').createPublisher({store,catalog,root,allowRetainedInputs});
  parentPort.on('message',({id,op})=>{
   if(op==='close'){
    try{catalog.close();}finally{try{store.close();}finally{parentPort.close();}}
@@ -61,10 +70,15 @@ if(parentPort&&workerData){
   }
   try{
    const attempt=publisher.tick({force:op==='sync'});
-   const result=attempt.publicationResult||attempt;
+   const result=op==='sync'?(attempt.publicationResult||attempt):attempt;
    parentPort.postMessage({id,ok:op!=='sync'||result.status!=='failed',result});
   }
-  catch{parentPort.postMessage({id,ok:false});}
+  catch(error){
+   const code=typeof error?.code==='string'?error.code.slice(0,64):'';
+   const name=typeof error?.name==='string'?error.name.slice(0,64):'Error';
+   const message=String(error?.message||'unknown_error').replace(/[\r\n]+/g,' ').slice(0,240);
+   parentPort.postMessage({id,ok:false,error:{code,name,message}});
+  }
  });
 }
 module.exports={openPublicationWorker};

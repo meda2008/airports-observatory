@@ -45,5 +45,6 @@
     "registration": "existing_authorization_required",
     "publication": "independent_review_required"
   },
-  "collectPerformanceReferences": true
+  "collectPerformanceReferences": true,
+  "renderMode": "browser"
 }

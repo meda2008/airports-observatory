@@ -7,6 +7,7 @@ const DAY=86400000;
 function fixture(t,{legacy=0}={}){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'airports-control-')),filename=path.join(dir,'fixture.sqlite');let at=Date.parse('2026-11-01T00:00:00Z');const clock=()=>at,store=createStore({filename,now:clock});const configs=Array.from({length:Math.max(legacy,1)},(_,n)=>({recordId:'SYNTHETIC-'+n,name:'Fixture '+n,entryUrl:'https://example.org/',enabled:true,maxPages:2,fields:['pricing'],refreshIntervalMs:7*DAY}));store.seedSites(configs);if(legacy)store.enqueueDue();const control=openControlStore({filename,store,clock});control.initializeProfiles(configs);const db=new DatabaseSync(filename);t.after(()=>{control.close();db.close();store.close();fs.rmSync(dir,{recursive:true,force:true});});return {control,store,db,configs,advance:ms=>at+=ms,now:clock,id:configs[0].recordId};}
 const start=f=>{f.control.setControl({engineEnabled:true});f.control.enqueue({siteId:f.id});return f.control.claimBridge({worker:'fixture'});};
 const capture={url:'https://example.org/pricing',body:'Monthly price 10',observedAt:'2026-11-01T00:00:00Z'};
+const enableReferences=f=>f.control.updateProfile(f.id,{expectedRevision:1,config:{publicReferenceEnabled:true,publicReferenceFields:['stability']}});
 const evidenceId=(id,c=capture)=>'ev-'+crypto.createHash('sha256').update(id+'|'+c.url+'|'+crypto.createHash('sha256').update(c.body).digest('hex')).digest('hex');
 test('defaults pause execution; profile initialization preserves edits and optimistic revisions',t=>{const f=fixture(t),c=f.control;assert.deepEqual(c.getControl(),{engineEnabled:false,weeklyEnabled:false,executionMode:'iab_bridge'});const p=c.updateProfile(f.id,{expectedRevision:1,config:{maxPages:3},actor:'fixture'});assert.equal(p.revision,2);c.initializeProfiles(f.configs);assert.equal(c.getProfile(f.id).config.maxPages,3);assert.throws(()=>c.updateProfile(f.id,{expectedRevision:1,config:{maxPages:4}}),/revision conflict/);assert.equal(c.claimBridge({worker:'fixture'}),null);});
 
@@ -54,6 +55,109 @@ test('original worker cancellation ACK immediately releases only that job and pr
 test('cancellation ACK rejects unrequested, legacy and superseded leases',t=>{const f=fixture(t),c=f.control,j=start(f);assert.throws(()=>c.acknowledgeCancellation(j.jobId,j.token),/original cancelled lease/);f.advance(900001);const replacement=c.claimBridge({worker:'replacement',siteId:f.id});c.cancelJob(j.jobId);assert.throws(()=>c.acknowledgeCancellation(j.jobId,j.token),/original cancelled lease/);assert.equal(c.acknowledgeCancellation(j.jobId,replacement.token).status,'cancelled');assert.throws(()=>c.acknowledgeCancellation(j.jobId,j.token),/token mismatch/);assert.equal(c.getRun(j.runId).status,'lease_expired');const legacy=fixture(t,{legacy:1}),old=legacy.store.claim('legacy');assert.throws(()=>legacy.control.acknowledgeCancellation(old.jobId,old.token),/rejected/);assert.equal(legacy.store.listJobs()[0].status,'leased');assert.equal(legacy.control.listRuns().length,0);});
 test('run queue timestamps come from actual job creation and due times and never from claim time',t=>{const f=fixture(t,{legacy:1}),c=f.control,created=f.now(),queued=c.enqueue({siteId:f.id}),run=c.getRun(queued.runId),job=f.db.prepare('SELECT created_at,due_at FROM jobs WHERE id=?').get(queued.jobId);assert.equal(run.createdAt,new Date(job.created_at).toISOString());assert.equal(run.enqueuedAt,new Date(created).toISOString());assert.equal(run.dueAt,new Date(job.due_at).toISOString());assert.equal(job.due_at,created+1);assert.equal(run.startedAt,null);f.advance(4321);c.setControl({engineEnabled:true});const claim=c.claimBridge({worker:'fixture',siteId:f.id}),started=c.getRun(claim.runId);assert.equal(started.startedAt,new Date(f.now()).toISOString());for(const key of ['createdAt','enqueuedAt','dueAt']){assert.equal(started[key],run[key]);assert.equal(c.getProfile(f.id).lastValidation[key],run[key]);assert.equal(c.listRuns()[0][key],run[key]);}assert.notEqual(started.enqueuedAt,started.startedAt);});
 test('weekly scheduling skips overdue open checkpoints while explicit validate and resume remain available',t=>{const f=fixture(t),c=f.control,j=start(f);c.setControl({weeklyEnabled:true});c.completeBridge(j.jobId,j.token,{status:'blocked',checkpoint:{type:'cloudflare',url:'https://example.org/#/docs/2',stage:'docs'}});const checkpoint=c.listCheckpoints({status:'open'})[0];f.advance(2*3600000);assert.ok(Date.parse(c.getProfile(f.id).nextRunAt)<f.now());assert.deepEqual(c.tickWeekly(),[]);assert.equal(f.store.listJobs().length,1);const explicit=c.enqueue({siteId:f.id});assert.equal(explicit.existing,false);c.cancelJob(explicit.jobId);assert.deepEqual(c.tickWeekly(),[]);assert.equal(c.listCheckpoints({status:'open'}).length,1);const resumed=c.resumeCheckpoint(checkpoint.id,{actor:'fixture'}),claimed=c.claimBridge({worker:'fixture',siteId:f.id});assert.equal(claimed.jobId,resumed.jobId);assert.equal(claimed.resume.url,'https://example.org/#/docs/2');assert.equal(c.listCheckpoints({status:'open'}).length,0);assert.equal(c.listCheckpoints()[0].status,'resumed');});
+test('IAB weekly official work bypasses a queued public reference; standalone recovers it after review',t=>{
+ const f=fixture(t),c=f.control;
+ enableReferences(f);
+ c.setControl({engineEnabled:true,weeklyEnabled:true,executionMode:'standalone'});
+ const reference=c.enqueue({siteId:f.id,collectionScope:'public_references'});
+ assert.equal(c.enqueue({siteId:f.id}).jobId,reference.jobId,'standalone retains same-site deduplication');
+ c.setControl({executionMode:'iab_bridge'});
+ f.advance(8*DAY);
+ const [official,...extra]=c.tickWeekly();
+ assert.ok(official);
+ assert.deepEqual(extra,[]);
+ assert.notEqual(official.jobId,reference.jobId);
+ assert.equal(c.enqueue({siteId:f.id}).jobId,official.jobId);
+ const job=c.claimBridge({worker:'iab'});
+ assert.equal(job.jobId,official.jobId);
+ assert.equal(job.collectionScope,undefined);
+ assert.equal(c.claimBridge({worker:'iab'}),null);
+ assert.equal(c.getRun(reference.runId).status,'queued');
+ const result=c.acceptBridgeResult(job.jobId,job.token,{captures:[capture],patch:{pricing:{sourceIds:[evidenceId(f.id)]}}});
+ c.setControl({executionMode:'standalone'});
+ const another=openControlStore({filename:f.store.filename,store:f.store,clock:f.now});
+ try{
+  assert.equal(another.claimBridge({worker:'standalone',executionMode:'standalone'}),null,'pending official review fences existing reference work');
+  f.store.reviewProposal(result.proposalId,{approved:true,expectedRevision:0,reviewer:'fixture'});
+  const recovered=another.claimBridge({worker:'standalone',executionMode:'standalone'});
+  assert.equal(recovered.jobId,reference.jobId);
+  assert.equal(recovered.collectionScope,'public_references');
+  assert.equal(recovered.siteRevision,1);
+  another.completeBridge(recovered.jobId,recovered.token,{status:'completed'});
+  assert.equal(c.getRun(reference.runId).status,'completed');
+ }finally{another.close();}
+});
+
+test('an expired standalone reference is parked in IAB and cannot lease concurrently after switching back',t=>{
+ const f=fixture(t),c=f.control;
+ enableReferences(f);
+ c.setControl({engineEnabled:true,executionMode:'standalone'});
+ const reference=c.enqueue({siteId:f.id,collectionScope:'public_references'});
+ const original=c.claimBridge({worker:'original',executionMode:'standalone',leaseMs:100});
+ assert.throws(()=>c.setControl({executionMode:'iab_bridge'}),/Stop active/);
+ f.advance(100);
+ c.setControl({executionMode:'iab_bridge'});
+ assert.equal(c.claimBridge({worker:'iab'}),null);
+ const official=c.enqueue({siteId:f.id});
+ assert.equal(official.existing,false);
+ c.setControl({executionMode:'standalone'});
+ const reclaimed=c.claimBridge({worker:'replacement',executionMode:'standalone'});
+ assert.equal(reclaimed.jobId,reference.jobId);
+ assert.notEqual(reclaimed.runId,original.runId);
+ assert.equal(c.getRun(original.runId).status,'lease_expired');
+ assert.throws(()=>c.renewBridge(original.jobId,original.token),/lease lost/);
+ assert.equal(c.claimBridge({worker:'second',executionMode:'standalone',jobId:official.jobId}),null,'an explicit claim cannot bypass a same-site lease');
+ c.completeBridge(reclaimed.jobId,reclaimed.token,{status:'completed'});
+ assert.equal(c.claimBridge({worker:'second',executionMode:'standalone'}).jobId,official.jobId);
+});
+
+test('IAB can resume an official checkpoint while its site has parked reference work',t=>{
+ const f=fixture(t),c=f.control;
+ enableReferences(f);
+ const job=start(f);
+ c.completeBridge(job.jobId,job.token,{status:'blocked',checkpoint:{type:'login_required',url:'https://example.org/login',stage:'auth'}});
+ const backlog=c.enqueue({siteId:f.id,collectionScope:'public_references'});
+ const checkpoint=c.listCheckpoints({status:'open'})[0];
+ assert.equal(checkpoint.canResume,true);
+ const queued=c.resumeCheckpoint(checkpoint.id);
+ const resumed=c.claimBridge({worker:'iab'});
+ assert.equal(resumed.jobId,queued.jobId);
+ assert.equal(resumed.resume.checkpointId,checkpoint.id);
+ assert.equal(c.getRun(backlog.runId).status,'queued');
+});
+
+test('weekly public-reference scheduling stays deferred in IAB and activates only in standalone',t=>{
+ const f=fixture(t),c=f.control;
+ enableReferences(f);
+ c.setControl({engineEnabled:true,weeklyEnabled:true});
+ f.advance(8*DAY);
+ const [official]=c.tickWeekly(),job=c.claimBridge({worker:'iab'});
+ assert.equal(job.jobId,official.jobId);
+ c.completeBridge(job.jobId,job.token,{status:'completed'});
+ assert.deepEqual(c.tickWeekly(),[]);
+ assert.equal(f.store.listJobs().length,1);
+ c.setControl({executionMode:'standalone'});
+ const [reference]=c.tickWeekly();
+ assert.equal(c.getRun(reference.runId).collectionScope,'public_references');
+});
+
+test('approved review schedules from the current managed interval, not the run snapshot or legacy config',t=>{
+ const f=fixture(t),c=f.control;
+ c.updateProfile(f.id,{expectedRevision:1,config:{refreshIntervalMs:2*DAY}});
+ const job=start(f),result=c.acceptBridgeResult(job.jobId,job.token,{captures:[capture],patch:{pricing:{sourceIds:[evidenceId(f.id)]}}});
+ assert.equal(Date.parse(f.store.getSite(f.id).dueAt),f.now()+2*DAY);
+ c.updateProfile(f.id,{expectedRevision:2,config:{refreshIntervalMs:3*DAY}});
+ f.advance(DAY);
+ const reviewed=f.store.reviewProposal(result.proposalId,{approved:true,expectedRevision:0,reviewer:'fixture'});
+ assert.equal(Date.parse(reviewed.dueAt),f.now()+3*DAY);
+ assert.equal(Date.parse(reviewed.lastSuccessAt),f.now());
+ c.setControl({weeklyEnabled:true});
+ f.advance(3*DAY-1);
+ assert.deepEqual(c.tickWeekly(),[]);
+ f.advance(1);
+ assert.equal(c.tickWeekly().length,1);
+});
+
 test('disabled collectors explicitly opted into standalone validation never permit scheduled or managed collection',t=>{const f=fixture(t),c=f.control;c.updateProfile(f.id,{expectedRevision:1,config:{enabled:false,validateWhileDisabled:true}});c.setControl({engineEnabled:true,weeklyEnabled:true,executionMode:'standalone'});assert.deepEqual(c.tickWeekly(),[]);const job=c.enqueue({siteId:f.id,purpose:'validation'}),claim=c.claimBridge({worker:'service',executionMode:'standalone'});assert.equal(claim.jobId,job.jobId);assert.equal(c.getProfile(f.id).enabled,false);c.acceptBridgeResult(claim.jobId,claim.token,{captures:[capture]});c.enqueue({siteId:f.id,purpose:'managed_collection'});assert.equal(c.claimBridge({worker:'service',executionMode:'standalone'}),null);assert.deepEqual(c.tickWeekly(),[]);});
 
 test('a failed checkpoint child can be explicitly resumed again without losing either failure',t=>{const f=fixture(t),c=f.control,j=start(f);c.completeBridge(j.jobId,j.token,{status:'blocked',checkpoint:{type:'login_required',url:'https://example.org/login',stage:'auth'}});const cp=c.listCheckpoints()[0],one=c.resumeCheckpoint(cp.id),child=c.claimBridge({worker:'fixture'});assert.throws(()=>c.resumeCheckpoint(cp.id),/still held/);c.completeBridge(child.jobId,child.token,{status:'blocked',checkpoint:{type:'login_required',url:'https://example.org/login',stage:'auth'}});const two=c.resumeCheckpoint(cp.id);assert.notEqual(one.jobId,two.jobId);assert.equal(c.getRun(child.runId).status,'blocked');assert.equal(c.listCheckpoints().find(x=>x.id===cp.id).status,'resumed');});

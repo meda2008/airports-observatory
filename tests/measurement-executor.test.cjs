@@ -16,8 +16,11 @@ test('executor fence persists restart and ordinary enable cannot resurrect legac
 });
 test('executor fencing drains active lease and expired restart preserves missing evidence',()=>{
  let now=1700000000000;const store=openMeasurementStore({filename:':memory:',now:()=>now});
- try{store.configure(profile);store.setEnabled(true);const claimed=store.claim();store.setExecutor({owner:'docker-local',enabled:true});
- const result=store.finish(claimed,{status:'ok',observedAt:new Date(now).toISOString()});assert.ok(result.id);assert.equal(store.claim(),null);
+ try{store.configure(profile);store.setEnabled(true);const claimed=store.claim();
+ assert.throws(()=>store.setExecutor({owner:'docker-local',enabled:true}),/measurement_executor_has_active_leases/);
+ store.setExecutor({owner:'legacy',enabled:false});assert.equal(store.claim(),null);
+ const result=store.finish(claimed,{status:'ok',observedAt:new Date(now).toISOString()});assert.ok(result.id);
+ store.setExecutor({owner:'docker-local',enabled:true});assert.equal(store.claim(),null);
  store.setExecutor({owner:'legacy',enabled:true});now+=1000;const stale=store.claim();assert.ok(stale);now+=61000;
  assert.equal(store.claim(),null);assert.equal(store.observations().length,2);assert.equal(store.observations()[1].reason,'worker_lease_expired');assert.throws(()=>store.finish(stale,{status:'ok'}),/lease/);
  }finally{store.close();}

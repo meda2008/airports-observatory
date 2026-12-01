@@ -68,9 +68,50 @@ function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
  db.exec("CREATE TRIGGER IF NOT EXISTS measurement_raw_no_update BEFORE UPDATE ON measurement_observations BEGIN SELECT RAISE(ABORT,'append_only_observations'); END; CREATE TRIGGER IF NOT EXISTS measurement_raw_no_delete BEFORE DELETE ON measurement_observations BEGIN SELECT RAISE(ABORT,'append_only_observations'); END;");
  const profiles=()=>db.prepare('SELECT * FROM measurement_profiles ORDER BY id').all().map(r=>({profile:parse(r.config),revision:r.revision,nextDueAt:iso(r.due_at),leaseExpiresAt:r.lease_until?iso(r.lease_until):null}));
  const enabled=()=>!!db.prepare('SELECT enabled FROM measurement_control WHERE id=1').get().enabled;
- const executionStatus=()=>{const row=db.prepare('SELECT owner,enabled FROM measurement_executor_control WHERE id=1').get();return{owner:row.owner,enabled:!!row.enabled,executorId,canExecute:enabled()&&!!row.enabled&&row.owner===executorId};};
+ const readExecutionControl=db.prepare(`
+  SELECT executor.owner, executor.enabled, control.enabled AS sampling_enabled
+  FROM measurement_executor_control AS executor JOIN measurement_control AS control USING(id)
+  WHERE executor.id=1`);
+ function executionStatus(){
+  const row=readExecutionControl.get();
+  return {owner:row.owner,enabled:!!row.enabled,executorId,canExecute:!!row.sampling_enabled&&!!row.enabled&&row.owner===executorId};
+ }
  const canExecute=()=>executionStatus().canExecute;
- function setExecutor({owner,enabled:allowed}={}){if(!/^[A-Za-z0-9_-]{1,80}$/.test(owner||'')||typeof allowed!=='boolean')throw Error('invalid_measurement_executor_control');db.prepare('UPDATE measurement_executor_control SET owner=?,enabled=? WHERE id=1').run(owner,allowed?1:0);return executionStatus();}
+ function updateExecutor(owner,allowed,expectedOwner){
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   const current=readExecutionControl.get();
+   if(expectedOwner!==undefined){
+    if(current.owner!==expectedOwner)throw Error('measurement_executor_owner_changed');
+    if(current.sampling_enabled)throw Error('measurement_sampling_must_be_paused');
+   }
+   // Claims take the same write lock. Let the previous executor finish before switching owners.
+   if((owner!==current.owner||expectedOwner!==undefined)&&db.prepare('SELECT 1 FROM measurement_profiles WHERE lease_until>? LIMIT 1').get(now()))throw Error('measurement_executor_has_active_leases');
+   db.prepare('UPDATE measurement_executor_control SET owner=?,enabled=? WHERE id=1').run(owner,allowed?1:0);
+   const result=executionStatus();
+   db.exec('COMMIT');
+   return result;
+  }catch(error){db.exec('ROLLBACK');throw error;}
+ }
+ function setExecutor({owner,enabled:allowed}={}){
+  if(typeof owner!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(owner)||typeof allowed!=='boolean')throw Error('invalid_measurement_executor_control');
+  return updateExecutor(owner,allowed);
+ }
+ function handoffToCollector({expectedOwner,previousExecutorStopped}={}){
+  if(typeof expectedOwner!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(expectedOwner)||previousExecutorStopped!==true)throw Error('invalid_measurement_executor_handoff');
+  if(executorId!=='collector')throw Error('measurement_collector_handoff_unavailable');
+  return updateExecutor('collector',true,expectedOwner);
+ }
+ function setEnabled(value){
+  if(typeof value!=='boolean')throw Error('boolean_enabled_required');
+  if(value&&executorId==='collector'){
+   // The API must never resume a previous executor on the unified database.
+   const result=db.prepare(`UPDATE measurement_control SET enabled=1 WHERE id=1 AND EXISTS (
+    SELECT 1 FROM measurement_executor_control WHERE id=1 AND owner='collector' AND enabled=1)`).run();
+   if(!result.changes)throw Error('measurement_collector_handoff_required');
+  }else db.prepare('UPDATE measurement_control SET enabled=? WHERE id=1').run(value?1:0);
+  return status();
+ }
  function configure(input){const p=cleanProfile(input),at=now();db.exec('BEGIN IMMEDIATE');try{const row=db.prepare('SELECT * FROM measurement_profiles WHERE id=?').get(p.id);if(row?.lease_until>at)throw Error('measurement_profile_has_active_lease');if(row?.lease_token)settleExpiredLease(row,at);const revision=(row?.revision||0)+1;db.prepare('INSERT INTO measurement_profiles(id,config,revision,due_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET config=excluded.config,revision=excluded.revision,due_at=excluded.due_at,lease_token=NULL,lease_until=NULL').run(p.id,JSON.stringify(p),revision,at);db.prepare('INSERT INTO measurement_profile_revisions VALUES(?,?,?,?)').run(p.id,revision,JSON.stringify(p),iso(at));db.exec('COMMIT');return{profile:p,revision};}catch(e){db.exec('ROLLBACK');throw e;}}
  function settleMissingRun(run,profile,at){
   const body={status:'missing',reason:'worker_lease_expired',observedAt:iso(at),bytesRead:null,elapsedMs:null,latencyMs:null,synthetic:profile.synthetic,measurementVerified:false,profileRevision:run.profile_revision};
@@ -154,6 +195,6 @@ function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
  }
  const heartbeat=body=>db.prepare('INSERT INTO measurement_worker_status VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,observed_at=excluded.observed_at').run(JSON.stringify(body),iso(now()));
  function status(){const ps=profiles(),h=db.prepare('SELECT * FROM measurement_worker_status WHERE id=1').get(),real=ps.filter(x=>!x.profile.synthetic),transfer=real.filter(x=>x.profile.kind!=='egress'),ready=transfer.filter(x=>x.profile.enabled&&x.profile.proxyUrl&&x.profile.targetUrl&&x.profile.egressUrl&&x.profile.expectedEgressIp&&x.profile.routeId&&x.profile.allowedTargetOrigins?.length);return{enabled:enabled(),execution:executionStatus(),configuredProfiles:ps.length,realConfiguredProfiles:real.length,realRouteReadyProfiles:ready.length,realMeasurementStatus:!transfer.length?'NOT_CONFIGURED':ready.length?'configured_not_automatically_verified':'ROUTE_CONFIGURATION_INCOMPLETE',profiles:ps.map(x=>({id:x.profile.id,siteId:x.profile.siteId,kind:x.profile.kind,enabled:x.profile.enabled,synthetic:x.profile.synthetic,revision:x.revision,nextDueAt:x.nextDueAt,leaseExpiresAt:x.leaseExpiresAt})),rawObservationCount:db.prepare('SELECT COUNT(*) n FROM measurement_observations').get().n,pendingConclusionReviewRequired:true,automaticApproval:false,lastWorker:h?{...parse(h.body),observedAt:h.observed_at}:null};}
- return{filename,db,configure,profiles,enabled,executionStatus,canExecute,setExecutor,setEnabled:value=>{if(typeof value!=='boolean')throw Error('boolean_enabled_required');db.prepare('UPDATE measurement_control SET enabled=? WHERE id=1').run(value?1:0);return status();},requestRun,settleLateRun,trafficUsed,claim,finish,observations,publicEgress,status,heartbeat,linkProposal(profileId,ids,proposalId){const sorted=[...ids].sort();db.prepare('INSERT INTO measurement_proposal_links VALUES(?,?,?,?,?)').run(crypto.randomUUID(),profileId,JSON.stringify(sorted),proposalId,iso(now()));},findProposal:(profileId,ids)=>db.prepare('SELECT proposal_id FROM measurement_proposal_links WHERE profile_id=? AND observation_ids=?').get(profileId,JSON.stringify([...ids].sort()))?.proposal_id||null,close:()=>db.close()};
+ return{filename,db,configure,profiles,enabled,executionStatus,canExecute,setExecutor,handoffToCollector,setEnabled,requestRun,settleLateRun,trafficUsed,claim,finish,observations,publicEgress,status,heartbeat,linkProposal(profileId,ids,proposalId){const sorted=[...ids].sort();db.prepare('INSERT INTO measurement_proposal_links VALUES(?,?,?,?,?)').run(crypto.randomUUID(),profileId,JSON.stringify(sorted),proposalId,iso(now()));},findProposal:(profileId,ids)=>db.prepare('SELECT proposal_id FROM measurement_proposal_links WHERE profile_id=? AND observation_ids=?').get(profileId,JSON.stringify([...ids].sort()))?.proposal_id||null,close:()=>db.close()};
 }
 module.exports={openMeasurementStore,cleanProfile};

@@ -69,6 +69,8 @@ class FakeElement {
     return heading && findElement(heading, (node) => node.tagName === 'SELECT');
   }
   reset() {}
+  setCustomValidity(message) { this.validationMessage = message; }
+  reportValidity() { return true; }
   scrollIntoView() {}
   focus() { this.focused = true; }
   showModal() { this.open = true; }
@@ -729,7 +731,8 @@ test('the home route loads individual plan offers, preserves comparison on pagin
   assert.equal(getEl('#plan-comparison').open, true);
   const compare = JSON.stringify(getEl('#plan-comparison-content'));
   assert.match(compare, /Plan 1/);
-  assert.match(compare, /年付 · 月均 ¥10/);
+  assert.match(compare, /年付 · CNY/);
+  assert.match(compare, /月均费用.*¥10/);
   assert.match(compare, /约 ¥0\.3288/);
   assert.equal(getEl('#plan-selection-count').textContent, '2/3');
   await getEl('#clear-plan-comparison').dispatch('click');
