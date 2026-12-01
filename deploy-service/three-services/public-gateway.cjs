@@ -12,7 +12,10 @@ const PUBLIC_READ_API_ROUTES = new Set([
   '/api/search',
   '/api/measurement-status',
   '/api/changes',
-  '/api/mailbox-privacy'
+  '/api/mailbox-privacy',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/llms.txt'
 ]);
 
 const PUBLIC_WEB_ASSET_ROUTES = new Set([
@@ -39,7 +42,7 @@ function parsePublicWebHosts(rawHosts) {
 }
 
 function isPublicApiRoute(route) {
-  return PUBLIC_READ_API_ROUTES.has(route) || /^\/api\/airports\/A\d{3}$/.test(route) || /^\/go\/A\d{3}$/.test(route);
+  return PUBLIC_READ_API_ROUTES.has(route) || /^\/api\/airports\/A\d{3}$/.test(route) || /^\/airports\/A\d{3}$/.test(route) || /^\/guides\/[a-z0-9-]+$/.test(route) || /^\/go\/A\d{3}$/.test(route);
 }
 
 function isBlockedPublicWebPath(route) {
