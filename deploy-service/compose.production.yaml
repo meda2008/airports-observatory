@@ -1,5 +1,5 @@
-# Overlay: must be combined with compose.yaml (and optionally compose.public-gateway.yaml).
-# Usage: docker compose -f compose.yaml -f compose.production.yaml up -d
+# Legacy TLS overlay: combine only with compose.yaml, not the three-service gateway.
+# Set PUBLIC_WEB_HOST to a bare public DNS hostname (no scheme or path).
 services:
   # Measurement services inherit the opt-in measurement-route profile, private
   # mounts and shared loopback namespace from compose.yaml. Publish no ports.
@@ -7,8 +7,13 @@ services:
     restart: unless-stopped
   measurement-proxy:
     restart: unless-stopped
+  web:
+    environment:
+      ADMIN_HTTPS_HOST: ${PUBLIC_WEB_HOST:?Set PUBLIC_WEB_HOST to the public HTTPS hostname}
   proxy:
     image: caddy:2
+    environment:
+      PUBLIC_WEB_HOST: ${PUBLIC_WEB_HOST:?Set PUBLIC_WEB_HOST to the public HTTPS hostname}
     logging:
       driver: local
       options:

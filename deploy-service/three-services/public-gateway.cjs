@@ -7,6 +7,7 @@ const DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 const PUBLIC_READ_API_ROUTES = new Set([
   '/health',
+  '/ready',
   '/api/catalog',
   '/api/stats',
   '/api/search',
@@ -125,7 +126,7 @@ function createPublicGateway({
   return (req, res, route) => {
     const host = (req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
     const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-    if (route === '/health' && local && !req.headers.origin) return null;
+    if (['/health', '/ready'].includes(route) && local && !req.headers.origin) return null;
 
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const contentLengthHeader = req.headers['content-length'];
@@ -197,37 +198,31 @@ function createPublicGateway({
       return respond(res, 404, {error: 'unknown_host'});
     }
 
+    const managementApi = route.startsWith('/api/admin/');
+    const shell = new Set(['/', '/console', '/console.html', '/console.js', '/console.css', '/public-directory']);
+    if (!managementApi && !shell.has(route)) return respond(res, 404, {error: 'not_found'});
+    if (route === '/public-directory' && ['GET', 'HEAD'].includes(req.method)) {
+      const target = verifiedFrontendOrigin || (webHosts.length ? 'https://' + webHosts[0] : null);
+      if (!target) return respond(res, 404, {error: 'public_directory_not_configured'});
+      res.writeHead(302, {'Location': target + '/', 'Cache-Control': 'no-store'}).end();
+      return {handled: true};
+    }
     const supplied = req.headers.authorization || '';
-    let valid = equal(supplied, 'Bearer ' + secret);
-    if (supplied.startsWith('Basic ')) {
+    const basic = supplied.startsWith('Basic ');
+    let authorization = supplied || null;
+    if (basic) {
       const decoded = Buffer.from(supplied.slice(6), 'base64').toString('utf8');
-      valid = equal(decoded, 'admin:' + secret);
+      if (!equal(decoded, 'admin:' + secret)) return respond(res, 401, {error: 'administrator_authentication_required'});
+      authorization = 'Bearer ' + secret;
     }
-    if (!valid) {
-      return respond(
-        res,
-        401,
-        {error: 'administrator_authentication_required'},
-        {'WWW-Authenticate': 'Basic realm="Airports administration", charset="UTF-8"'}
-      );
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const {origin, 'sec-fetch-site': fetchSite} = req.headers;
+      if ((basic && !origin) || (origin && origin !== 'https://' + adminHost) || (fetchSite && fetchSite !== 'same-origin')) {
+        return respond(res, 403, {error: 'cross_site_write_rejected'});
+      }
     }
-    if (
-      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-      (req.headers.origin !== 'https://' + adminHost || req.headers['sec-fetch-site'] === 'cross-site')
-    ) {
-      return respond(res, 403, {error: 'cross_site_write_rejected'});
-    }
-    const lowerRoute = String(route || '').toLowerCase();
-    if (
-      route === '/internal' ||
-      route.startsWith('/internal/') ||
-      lowerRoute === '/internal' ||
-      lowerRoute.startsWith('/internal/') ||
-      lowerRoute.startsWith('/internal.')
-    ) {
-      return respond(res, 404, {error: 'not_found'});
-    }
-    return {authorization: 'Bearer ' + secret, admin: true};
+    // Only the public login shell is served here; the API owns session validation.
+    return {authorization, admin: true};
   };
 }
 

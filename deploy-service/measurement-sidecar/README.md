@@ -18,10 +18,10 @@ MEASUREMENT_AUTH_DIR=/absolute/private/path/measurement-auth
 
 代理配置以只读单文件挂入 `/run/secrets/measurement-proxy/config.yaml`，认证目录只读挂入 worker 的 `/run/secrets/measurement-auth`。`create_host_path: false` 会在路径不存在时失败，不会替操作人创建空目录。sidecar 根文件系统只读，运行缓存限于 `/tmp`，不挂载 collector DB、Docker socket 或宿主家目录。不要把订阅原文当成 worker 的认证 JSON。
 
-使用相同项目名和原有网页部署 env 设置启用 profile，例如：
+使用相同项目名和原有网页部署 env 设置启用 profile。仅启动采集服务不需要叠加旧 Caddy TLS 配置，例如：
 
 ```powershell
-docker compose --env-file /absolute/operator-compose.env -f deploy-service/compose.yaml -f deploy-service/compose.production.yaml --profile measurement-route up -d measurement-proxy measurements
+docker compose --env-file /absolute/operator-compose.env -f deploy-service/compose.yaml --profile measurement-route up -d measurement-proxy measurements
 ```
 
 不要用本示例覆盖现有管理鉴权设置。真实私有 profile 仍须显式设置数字 loopback `proxyUrl`、许可 HTTPS target/egress origin、预期出口 IP 和 routeId；沿用 worker 的审核和流量预算边界。容器启动、代理端口可读和 fixture 成功都不证明真实线路可用。

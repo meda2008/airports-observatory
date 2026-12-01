@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),{createHash}=require('node:crypto');
 const moduleParser=require('../collection/url-collectors/telegram-history-parsers.cjs');
+const {historicalCaptureOptions}=require('./helpers/historical-capture.cjs');
 const config=[{recordId:'A022',channel:'kuromis_xiaoxi',aliases:['Kuromis','库洛米'],officialOrigins:['https://www.kuromis.com'],binding:{status:'independently_reviewed_official_native_link'}},{recordId:'A191',channel:'kuromis_xiaoxi',aliases:['Kuromis'],officialOrigins:['https://www.kuromis.com']}];
 const p=moduleParser.createParser(config),hash=s=>createHash('sha256').update(s).digest('hex');
 function capture(text='Kuromis\n官网：https://www.kuromis.com/\n开业：套餐已开放订阅',dateTime='2022-06-26T10:20:47+00:00',number=15){return{url:'https://t.me/s/kuromis_xiaoxi?before=20',body:'频道说明与当前订阅人数\n'+text+'\nJune 26, 2022',observedAt:'2026-11-11T06:00:00Z',evidenceId:'CAPTURE-CURRENT',metadata:{timeMetadata:[{dateTime,permalink:'https://t.me/kuromis_xiaoxi/'+number,postText:text}]}};}
@@ -46,6 +47,7 @@ test('existing earlier evidence blocks later rows; earlier new message preserves
 test('metadata root form is accepted; invalid/ambiguous explicit profiles admit nothing',()=>{
   const o=capture();o.timeMetadata=o.metadata.timeMetadata;delete o.metadata;assert(p.extract(o,{recordId:'A022'}));assert.equal(moduleParser.createParser([config[0],config[0]]).extract(o,{recordId:'A022'}),null);assert.equal(moduleParser.createParser([{...config[0],officialOrigins:['https://evil.example/?token=x']}]).extract(o,{recordId:'A022'}),null);
 });
-test('retained Kuromis actual capture replays only through explicit posts-to-timeMetadata conversion',()=>{
-  const file='work/performance-20261111-next/live/kuromis-early-service-post.json';if(!fs.existsSync(file))return;const raw=JSON.parse(fs.readFileSync(file)),o={...raw,evidenceId:'RETAINED-KUROMIS-EXPLICIT-METADATA-REPLAY',metadata:{timeMetadata:raw.posts.map(post=>({permalink:post.postUrl,dateTime:post.publishedAt,postText:post.text}))}};const f=p.extract(o,{recordId:'A022'}).operatingHistory.historyStatements[0];assert.equal(f.postUrl,'https://t.me/kuromis_xiaoxi/15');assert.equal(f.date,'2022-06-26T10:20:47+00:00');assert.equal(o.body.slice(f.sourceLocator.start,f.sourceLocator.end),f.quote);assert(f.quote.includes('开业大吉'));assert.equal(f.independentHistoricalArchiveVerified,false);
+const retainedKuromis='work/performance-20261111-next/live/kuromis-early-service-post.json';
+test('retained Kuromis actual capture replays only through explicit posts-to-timeMetadata conversion',historicalCaptureOptions(retainedKuromis),()=>{
+  const raw=JSON.parse(fs.readFileSync(retainedKuromis)),o={...raw,evidenceId:'RETAINED-KUROMIS-EXPLICIT-METADATA-REPLAY',metadata:{timeMetadata:raw.posts.map(post=>({permalink:post.postUrl,dateTime:post.publishedAt,postText:post.text}))}};const f=p.extract(o,{recordId:'A022'}).operatingHistory.historyStatements[0];assert.equal(f.postUrl,'https://t.me/kuromis_xiaoxi/15');assert.equal(f.date,'2022-06-26T10:20:47+00:00');assert.equal(o.body.slice(f.sourceLocator.start,f.sourceLocator.end),f.quote);assert(f.quote.includes('开业大吉'));assert.equal(f.independentHistoricalArchiveVerified,false);
 });

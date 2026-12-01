@@ -14,13 +14,14 @@ COPY collection/site-collectors /app/collection/site-collectors
 COPY collection/site-contracts /app/collection/site-contracts
 COPY collection/website-collectors /app/collection/website-collectors
 COPY collection/url-collectors /app/collection/url-collectors
-COPY collection/*.cjs collection/*.mjs collection/*.json /app/collection/
+# Only deployed browser helpers; the checkout-only workflow needs scripts and work/ state.
+COPY collection/*.cjs collection/*.json collection/challenge.mjs collection/knowledge-browser.mjs collection/native-read-link.mjs collection/passive-access-wait.mjs collection/verification-actions.mjs collection/visible-document.mjs /app/collection/
 COPY collection/site-recipes /app/collection/site-recipes
 COPY deploy-service/*.cjs /app/deploy-service/
 COPY deploy-service/three-services /app/deploy-service/three-services
 COPY deploy-service/measurement-sidecar/local-healthcheck.cjs /app/deploy-service/measurement-sidecar/local-healthcheck.cjs
 COPY deploy-service/public /app/deploy-service/public
-COPY deploy-service/seed /app/deploy-service/seed
+COPY deploy-service/seed/manifest.json /app/deploy-service/seed/manifest.json
 RUN mkdir -p /data /collector-state/home \
     && chown -R root:root /app \
     && chmod -R a+rX,a-w /app \
@@ -53,13 +54,14 @@ COPY collection/site-collectors /app/collection/site-collectors
 COPY collection/site-contracts /app/collection/site-contracts
 COPY collection/website-collectors /app/collection/website-collectors
 COPY collection/url-collectors /app/collection/url-collectors
-COPY collection/*.cjs collection/*.mjs collection/*.json /app/collection/
+# Only deployed browser helpers; the checkout-only workflow needs scripts and work/ state.
+COPY collection/*.cjs collection/*.json collection/challenge.mjs collection/knowledge-browser.mjs collection/native-read-link.mjs collection/passive-access-wait.mjs collection/verification-actions.mjs collection/visible-document.mjs /app/collection/
 COPY collection/site-recipes /app/collection/site-recipes
 COPY deploy-service/*.cjs /app/deploy-service/
 COPY deploy-service/three-services /app/deploy-service/three-services
 COPY deploy-service/measurement-sidecar/local-healthcheck.cjs /app/deploy-service/measurement-sidecar/local-healthcheck.cjs
 COPY deploy-service/public /app/deploy-service/public
-COPY deploy-service/seed /app/deploy-service/seed
+COPY deploy-service/seed/manifest.json /app/deploy-service/seed/manifest.json
 COPY deploy-service/ocr-runner.py deploy-service/biubiu-checkbox-geometry.py deploy-service/requirements-ocr.txt /app/deploy-service/
 RUN mkdir -p /data /collector-state/home \
     && chown -R root:root /app \

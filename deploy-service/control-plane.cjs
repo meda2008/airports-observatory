@@ -3,6 +3,7 @@ const crypto=require('node:crypto');
 const {redact}=require('./collector.cjs');
 const {changesFor}=require('./diff.cjs');
 const {publicUrl}=require('./public-url.cjs');
+const {reportedSiteScope}=require('./standalone-worker.cjs');
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 const actor=value=>{if(typeof value!=='string'||!value.trim()||value.length>100)throw Error('需要操作人');return value.trim();};
 async function inputJson(req){return require('../lib/read-utf8-json.cjs').readJsonObject(req,{tooLarge:'请求过大',invalid:'无效参数'});}
@@ -10,8 +11,17 @@ function retainedSourceRefs(catalogDb,siteId){const detail=catalogDb?.detail?.(s
 function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,clock=()=>Date.now()}={}){
  const registry=new Map(profiles.map(p=>[p.siteId,p]));
  const publishedCore=siteId=>catalogDb?.coreInfo?catalogDb.coreInfo(siteId):catalogDb?.rawExport?.().catalog.find(r=>r.id===siteId)?.coreInfo;
- function runtime(mode=control.getControl().executionMode,heartbeats=store.getServiceHeartbeats()){const name=mode==='standalone'?'standalone_collector':'iab_runner',h=heartbeats.find(h=>h.name===name),connected=h?.status==='connected'&&clock()-Date.parse(h.updatedAt)<90000;return{connected:!!connected,lastHeartbeat:h?.updatedAt||null,runnerName:h?.details?.runnerName||name,executionMode:mode,reason:connected?'执行端在线，按租约领取任务':mode==='standalone'?'独立后台采集服务未在线，检查服务日志；排队不等于已执行':'等待 Codex 内置浏览器执行端连接；排队不等于已执行'};}
- function brief(heartbeats){const settings=control.getControl();return{control:settings,runtime:runtime(settings.executionMode,heartbeats)};}
+ const runnerNameFor=mode=>mode==='standalone'?'standalone_collector':'iab_runner';
+ function runtime(settings=control.getControl(),heartbeats=store.getServiceHeartbeats()){
+  const mode=settings.executionMode,name=runnerNameFor(mode),h=heartbeats.find(h=>h.name===name),other=heartbeats.find(h=>h.name===runnerNameFor(mode==='standalone'?'iab_bridge':'standalone'));
+  const fresh=beat=>beat&&clock()-Date.parse(beat.updatedAt)<90000;
+  const scope=fresh(h)?reportedSiteScope(h.details||{}):{};
+  const otherAvailable=fresh(other)&&(other.status==='connected'||other.status==='paused'&&other.details?.reason==='mode_mismatch');
+  const status=!settings.engineEnabled?'paused':fresh(h)&&h.status==='connected'?'connected':otherAvailable?'mode_mismatch':'waiting';
+  const reason=status==='paused'?'采集执行已暂停；不会领取新任务':status==='mode_mismatch'?'在线执行端与所选执行模式不匹配；排队不等于已执行':status==='connected'?(scope.siteId||scope.siteIds?'执行端在线，仅领取设定站点内的任务':scope.siteId===null?'执行端在线，按租约领取任务':'执行端在线，站点范围未报告；排队不等于已执行'):mode==='standalone'?'独立后台采集服务未在线，检查服务日志；排队不等于已执行':'等待 Codex 内置浏览器执行端连接；排队不等于已执行';
+  return{status,connected:status==='connected',lastHeartbeat:h?.updatedAt||null,runnerName:h?.details?.runnerName||name,executionMode:mode,reason,...scope};
+ }
+ function brief(heartbeats){const settings=control.getControl();return{control:settings,runtime:runtime(settings,heartbeats)};}
  function list({q,siteId}={}){return{items:control.listProfiles({q,siteId}).map(p=>({...p,recovery:require('./collector-recovery-actions.cjs').forProfile(p),staticValidation:registry.get(p.siteId)?.staticValidation||{status:'not_checked'}})),...brief()};}
  function status(page,checkpointPage){
   const limit=page?50:1000,offset=page?(page-1)*limit:0;
@@ -21,7 +31,8 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
    checkpoints:checkpointPage?checkpoints.slice(0,50):checkpoints,
    ...(checkpointPage?{checkpointPage:{page:checkpointPage,hasMore:checkpoints.length>50}}:{}),events:control.listEvents({limit:100})};
  }
- function beat(runnerName,status='connected'){store.setServiceHeartbeat('iab_runner',{status,details:{runnerName:String(runnerName||'codex-iab').slice(0,100),browser:'codex_builtin',paymentAllowed:false}});}
+ const iabRunnerName=value=>String(value||'codex-iab').slice(0,100);
+ function beat(runnerName,status='connected',scope={}){store.setServiceHeartbeat('iab_runner',{status,details:{runnerName:iabRunnerName(runnerName),executionMode:'iab_bridge',browser:'codex_builtin',paymentAllowed:false,...reportedSiteScope(scope)}});}
  function receive(input,{trustedRetained=false,sharedPriceProof=null}={}){
   const {jobId,token}=input;const lease=control.assertBridgeLease(jobId,token);const profile=control.getProfile(lease.siteId||lease.job?.site_id||lease.site?.id);const siteId=profile?.siteId||lease.siteId;
   if(!profile)throw Error('采集器不存在');
@@ -34,6 +45,12 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
   if(sharedPriceProof&&extracted.patch?.pricing)extracted.patch.pricing={...extracted.patch.pricing,sharedOriginalMaterial:sharedPriceProof,currentQuoteRevalidated:false};
   const partition=require('../lib/current-capture-fields.cjs').partitionCurrentCaptureFields(Object.fromEntries(Object.entries(extracted.patch||{}).filter(([key])=>(lease.publicReferencesOnly?profile.config.publicReferenceFields:profile.config.fields).includes(key))),accepted);const rawPatch=partition.accepted;
   const patch=require('../lib/site-price-business-diff.cjs').changesForSite(siteId,base,rawPatch);
+  if(!base.website?.url&&!input.checkpoint&&!trustedRetained&&!lease.publicReferencesOnly&&profile.config.publicOnly===true&&profile.config.fields.includes('website')){
+   const candidate=store.approvedCandidate?.(siteId);
+   const origin=candidate&&new URL(candidate.url).origin;
+   const entry=origin&&accepted.find(c=>c.kind==='operator_visible_page'&&c.body.trim()&&new URL(c.url).origin===origin&&!c.passwordForm&&!c.authenticationObserved&&!require('./standalone-collector.cjs').pageBlockType(c));
+   if(entry)patch.website={url:origin+'/',status:'observed',sourceIds:[entry.evidenceId],observedAt:entry.observedAt};
+  }
   const fieldCap=field=>({status:rawPatch[field]?(patch[field]?'extracted_change':'extracted_no_change'):'not_verified',reason:rawPatch[field]?'字面解析结果，仍须复核':partition.refusedFields.includes(field)?'该字段未绑定本次原文，保留旧字段并拒绝更新':'本轮未提取到可追溯字段'});
   const checkpoint=input.checkpoint?{type:String(input.checkpoint.type||'unknown').slice(0,100),url:input.checkpoint.url||profile.config.entryUrl,stage:String(input.checkpoint.stage||'entry').slice(0,100),reason:redact(String(input.checkpoint.reason||'')).slice(0,1000),requestedAction:redact(String(input.checkpoint.requestedAction||'')).slice(0,1000)}:extractionError?{type:'parser_error',url:accepted[0]?.url||profile.config.entryUrl,stage:'extract',reason:'专站解析器异常；原文保留，未生成业务事实',requestedAction:'修复对应解析器后复用留存原文验证'}:partition.refusedFields.length&&!Object.keys(rawPatch).length?{type:'parser_source_binding_failed',url:accepted[0]?.url||profile.config.entryUrl,stage:'extract',reason:'所有解析字段均未绑定本次原文；旧资料保留，未生成更新',requestedAction:'修复字段来源绑定后复用原文验证'}:null;
   const clientCaps=input.capabilities||{},nativeProof=require('./heibao-evidence-contract.cjs').runtimeProof(siteId,profile.config,clientCaps),readable=accepted.filter(c=>!['verification_checkpoint','auth_checkpoint'].includes(c.kind)),capabilities={pageReadable:{status:readable.length?'observed':'not_verified',reason:readable.length?`${readable.length} 页可见正文已留存`:'未取得可读正文'},login:{status:clientCaps.login?.status==='session_observed'?'session_observed':clientCaps.login?.status==='login_required'?'login_required':'not_verified',reason:'会话按可见退出标识、已配置的唯一可见登录后控件或已审核的同域账户读取响应确认；仅在已批准目的地使用绑定凭据尝试正常登录。未自动注册、接受新协议或付款；专站可见验证控件按有界适配处理，验证操作不等于登录成功。'},plans:fieldCap('pricing'),payment:fieldCap('payment'),refund:fieldCap('refund'),privacy:fieldCap('privacy'),compatibility:fieldCap('compatibility'),speed:fieldCap('speed'),stability:fieldCap('stability'),operatingHistory:fieldCap('operatingHistory'),challenge:{status:checkpoint?.type||'not_observed',reason:checkpoint?.reason||'本轮未观察到交互验证；不证明永远无需验证'}};
@@ -54,7 +71,7 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
    throw error;
   }
  }
- function reparseRetained(siteId,runId,{reviewer}={}){
+ function reparseRetained(siteId,runId,{reviewer,partialSourceOnly=false}={}){
   const who=actor(reviewer),run=control.getRun(runId);
   if(!run||run.siteId!==siteId||!['completed','awaiting_semantic_review','blocked','review_approved','review_rejected'].includes(run.status))throw Error('需要本站有正文的原采集记录');
   if(!control.getControl().engineEnabled)throw Error('执行已暂停，请先启用后复用原文');
@@ -64,7 +81,7 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
    return kind?[{url:o.url,body:o.body,kind,observedAt:o.observedAt,metadata:o.metadata}]:[];
   }).sort((a,b)=>Date.parse(a.observedAt)-Date.parse(b.observedAt));
   if(!captures.length)throw Error('未找到绑定原任务的正文');
-  const job=control.startRetainedReplay({siteId,collectionScope:run.collectionScope,actor:who,worker:'retained_reparse'});
+  const job=control.startRetainedReplay({siteId,collectionScope:run.collectionScope,actor:who,worker:'retained_reparse',...(partialSourceOnly&&{partialSourceOnly:true,executionMode:'standalone'})});
   return receiveReplay(job,captures,who);
  }
  function reparseSameWebsite(siteId,sourceRunId,{reviewer}={}){
@@ -89,11 +106,19 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
   if(req.method!=='POST'||!(/^\/api\/admin\/collection\//.test(route)||/^\/api\/admin\/collectors\//.test(route)))return false;
   const input=await inputJson(req);
   if(route==='/api/admin/collection/control'){send(res,200,{control:control.setControl({...input,actor:actor(input.actor)}),runtime:runtime()});return true;}
-  if(route==='/api/admin/collection/runner/heartbeat'){beat(input.worker,input.status==='disconnected'?'disconnected':'connected');send(res,200,brief());return true;}
-  if(route==='/api/admin/collection/runner/claim'){beat(input.worker);const job=control.claimBridge({worker:String(input.worker||'codex-iab').slice(0,100),leaseMs:180000,siteId:input.siteId,executionMode:'iab_bridge'});send(res,200,{job,...brief()});return true;}
+  if(route==='/api/admin/collection/runner/heartbeat'){beat(input.worker,input.status==='disconnected'?'disconnected':'connected',input);send(res,200,brief());return true;}
+  if(route==='/api/admin/collection/runner/claim'){beat(input.worker,'connected',{siteId:input.siteId??null});const job=control.claimBridge({worker:iabRunnerName(input.worker),leaseMs:180000,siteId:input.siteId,executionMode:'iab_bridge'});send(res,200,{job,...brief()});return true;}
   if(route==='/api/admin/collection/runner/renew'){send(res,200,{job:control.renewBridge(input.jobId,input.token,{leaseMs:180000})});return true;}
   if(route==='/api/admin/collection/runner/cancelled'){send(res,200,control.acknowledgeCancellation(input.jobId,input.token,{actor:'codex_iab_runner'}));return true;}
-  if(route==='/api/admin/collection/runner/result'){const result=receive(input);beat(input.worker);send(res,200,result);return true;}
+  if(route==='/api/admin/collection/runner/result'){
+   const result=receive(input);
+   if(result.run.executionMode==='iab_bridge'){
+    const previous=store.getServiceHeartbeats().find(h=>h.name==='iab_runner')?.details;
+    const name=iabRunnerName(input.worker||previous?.runnerName);
+    beat(name,'connected',name===previous?.runnerName?previous:undefined);
+   }
+   send(res,200,result);return true;
+  }
   if(route==='/api/admin/collectors/validate-all'){const who=actor(input.actor),items=control.listProfiles().map(p=>{if(!p.enabled)return{siteId:p.siteId,status:'disabled_not_run'};if(input.force!==true&&p.lastValidation?.finishedAt&&p.lastValidation.profileRevision===p.revision&&clock()-Date.parse(p.lastValidation.finishedAt)<3600000)return{siteId:p.siteId,status:'already_validated_recently',runId:p.lastValidation.runId};try{return{siteId:p.siteId,...control.enqueue({siteId:p.siteId,purpose:'validation',actor:who})};}catch{return{siteId:p.siteId,status:'enqueue_blocked'};}});send(res,202,{items,...brief()});return true;}
   const reconcile=route.match(/^\/api\/admin\/collectors\/(A\d{3})\/reconcile-checkpoints$/);if(reconcile){send(res,200,control.reconcileVerifiedCheckpoints({siteId:reconcile[1],runId:input.runId,actor:actor(input.actor),dryRun:input.dryRun!==false}));return true;}
   const sharedPrice=route.match(/^\/api\/admin\/collectors\/(A\d{3})\/reuse-current-prices$/);if(sharedPrice){send(res,200,reparseSameWebsite(sharedPrice[1],input.sourceRunId,{reviewer:input.actor}));return true;}

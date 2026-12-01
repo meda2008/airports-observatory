@@ -9,7 +9,30 @@ const el = (tag, text, cls) => {
 };
 const list = (v) => (Array.isArray(v) ? v : []);
 const show = (v) => (v == null || v === '' ? '暂无数据' : typeof v === 'object' ? JSON.stringify(v) : String(v));
-const DETAIL_HASH = /^#\/airport\/([^/]+)$/;
+const DETAIL_HASH = /^#\/airport\/([^/?#]+)(?:\?([^#]*))?$/;
+
+function detailHref(id, period) {
+  const params = period ? '?' + new URLSearchParams({period}) : '';
+  return '#/airport/' + encodeURIComponent(id || '') + params;
+}
+
+const plainLinkActivation = (event) => !event.defaultPrevented && !(event.button > 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+
+function rememberDetailLink(link, returnTarget = link) {
+  link.addEventListener('click', (event) => {
+    if (!plainLinkActivation(event)) return;
+    if (DETAIL_HASH.test(location.hash)) return;
+    detailReturn = {route: location.hash === '#catalog' ? '#catalog' : '#compare', target: returnTarget};
+  });
+}
+
+function offerDetailLink(item, className, returnTarget) {
+  const link = el('a', item.name || '未命名机场', className);
+  link.href = detailHref(item.id, item.plan?.billingPeriod);
+  link.setAttribute('aria-label', [link.textContent, item.plan?.name, item.plan?.billingPeriod].filter(Boolean).join(' · '));
+  rememberDetailLink(link, returnTarget);
+  return link;
+}
 
 function dateText(v) {
   return v ? String(v).replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '未知';
@@ -145,7 +168,8 @@ function appendLink(container, item) {
   const box = el('div', null, 'card-actions');
   const preferred = preferredPricing(item);
   const detail = el('a', preferred ? '查看 ' + preferred.preferredRecordId + ' 已有套餐' : '查看套餐', 'button button-secondary');
-  detail.href = '#/airport/' + encodeURIComponent(preferred?.preferredRecordId || item?.id || '');
+  detail.href = detailHref(preferred?.preferredRecordId || item?.id, preferred ? null : item?.summary?.price?.billingPeriod);
+  rememberDetailLink(detail);
   box.append(detail);
   const entry = outLink(link.url, '访问网站', link.type === 'verified_user_referral');
   if (entry.tagName === 'A') entry.className = 'button';
@@ -332,7 +356,8 @@ function catalogCard(item) {
 
   const topRow = el('div', null, 'card-header');
   const title = el('a', item?.name || '未命名机场', 'card-title');
-  title.href = '#/airport/' + encodeURIComponent(item?.id || '');
+  title.href = detailHref(item?.id, s.price?.billingPeriod);
+  rememberDetailLink(title);
   const badge = el('span', item?.id || '', 'record-badge');
   topRow.append(title, badge);
   card.append(topRow);
@@ -544,6 +569,7 @@ const planSelection = new Map();
 let visiblePlanToggles = [];
 let detailView = null;
 let detailBackRoute = '#catalog';
+let detailReturn = null;
 let observedSnapshot = null;
 let pollingSnapshot = false;
 let statsUnavailable = false;
@@ -671,13 +697,11 @@ function changeCatalogPage(offset) {
 function offerPrices(item, currency) {
   const plan = item.plan || {};
   const monthly = item.comparison?.monthlyAmount;
-  const monthlyText = Number.isFinite(monthly) && item.comparison.months !== 1 && monthly !== plan.amount
-    ? '月均 ' + priceText({amount: Number(monthly.toFixed(2)), currency}).trim()
-    : '';
   const prices = item.unitPrices || {costPerGB: item.comparison?.costPerGB, currency};
   return {
     original: priceText(plan).trim(),
-    period: [plan.billingPeriod || '周期待确认', monthlyText].filter(Boolean).join(' · '),
+    period: plan.billingPeriod || '周期待确认',
+    monthly: unitPriceText({monthlyAmount: monthly, currency}, 'monthlyAmount') || '暂无数据',
     perGB: unitPriceText(prices, 'costPerGB') || '暂无数据',
     daily: unitPriceText(prices, 'dailyAmount') || '暂无数据'
   };
@@ -695,10 +719,10 @@ function offerRow(item, currency) {
   const price = offerPrices(item, currency);
   const row = el('article', null, 'offer-row');
   const identity = el('div', null, 'offer-identity');
-  const link = el('a', item.name || '未命名机场', 'offer-name');
-  link.href = '#/airport/' + encodeURIComponent(item.id || '');
+  const link = offerDetailLink(item, 'offer-name');
   identity.append(link, el('p', [item.plan?.name, item.plan?.quota].filter(Boolean).join(' · ') || '流量暂无数据'));
-  const total = offerMetric('套餐价', price.original, price.period);
+  const periodNote = item.comparison?.months !== 1 && price.monthly !== '暂无数据' ? `${price.period} · 月均 ${price.monthly}` : price.period;
+  const total = offerMetric('套餐总价', price.original, periodNote);
   total.className += ' offer-total';
   const toggle = el('button', '加入对比', 'directory-button offer-toggle');
   toggle.type = 'button';
@@ -762,10 +786,18 @@ function renderPlanComparison() {
     const th = el('th');
     th.scope = 'col';
     if (item.id) {
-      const providerLink = el('a', item.name || '未命名机场', 'compare-provider-link');
-      providerLink.href = '#/airport/' + encodeURIComponent(item.id);
-      providerLink.addEventListener('click', () => {
-        if (dialog.open) dialog.close();
+      const providerLink = offerDetailLink(item, 'compare-provider-link', $('#open-plan-comparison'));
+      providerLink.addEventListener('click', (event) => {
+        if (!plainLinkActivation(event) || providerLink.hash !== location.hash) return;
+        // A link to the current hash does not fire hashchange.
+        event.preventDefault();
+        dialog.close();
+        const select = $('#detail-content .plans-heading select');
+        if (select && Array.from(select.options).some(option => option.value === item.plan?.billingPeriod)) {
+          select.value = item.plan.billingPeriod;
+          select.dispatchEvent(new Event('change'));
+        }
+        $('#detail-content h1')?.focus();
       });
       th.append(providerLink);
     } else {
@@ -790,7 +822,8 @@ function renderPlanComparison() {
       refund: item.refundSummary || '详见详情页',
       link: item.link || null,
       currency,
-      monthlyNum: Number.isFinite(item.comparison?.monthlyAmount) ? item.comparison.monthlyAmount : (Number.isFinite(item.plan?.amount) ? item.plan.amount : null),
+      totalNum: item.plan?.amount,
+      monthlyNum: item.comparison?.monthlyAmount,
       perGBNum: Number.isFinite(prices?.costPerGB) && prices.costPerGB > 0 ? prices.costPerGB : null,
       dailyNum: Number.isFinite(prices?.dailyAmount) && prices.dailyAmount > 0 ? prices.dailyAmount : null
     };
@@ -801,19 +834,18 @@ function renderPlanComparison() {
     const nums = offers.map((o) => o[key]).filter((n) => Number.isFinite(n) && n > 0);
     return nums.length >= 2 ? Math.min(...nums) : null;
   };
-  const bestMonthly = minVal('monthlyNum');
-  const bestPerGB = minVal('perGBNum');
-  const bestDaily = minVal('dailyNum');
   header.append(titles);
   const body = el('tbody');
-  for (const [label, field, numKey, bestVal] of [
-    ['套餐价', 'original', 'monthlyNum', bestMonthly],
-    ['流量', 'quota', null, null],
-    ['每 GB', 'perGB', 'perGBNum', bestPerGB],
-    ['日均', 'daily', 'dailyNum', bestDaily],
-    ['支付方式', 'payment', null, null],
-    ['退款说明', 'refund', null, null]
+  for (const [label, field, numKey, badge] of [
+    ['套餐总价', 'original', 'totalNum', '最低总价'],
+    ['月均费用', 'monthly', 'monthlyNum', '最低月均'],
+    ['流量', 'quota'],
+    ['每 GB', 'perGB', 'perGBNum', '最低'],
+    ['日均', 'daily', 'dailyNum', '最低'],
+    ['支付方式', 'payment'],
+    ['退款说明', 'refund']
   ]) {
+    const bestVal = numKey ? minVal(numKey) : null;
     const row = el('tr');
     const th = el('th', label);
     th.scope = 'row';
@@ -821,7 +853,7 @@ function renderPlanComparison() {
     for (const offer of offers) {
       const cell = el('td', offer[field]);
       if (bestVal !== null && numKey && offer[numKey] === bestVal) {
-        cell.append(el('span', '最低', 'compare-best'));
+        cell.append(el('span', badge, 'compare-best'));
       }
       if (field === 'original') cell.append(el('small', offer.period + ' · ' + offer.currency));
       row.append(cell);
@@ -845,10 +877,18 @@ function renderPlanComparison() {
   $('#plan-comparison-content').replaceChildren(table);
 }
 
+function validateSearchNumbers(form) {
+  const budget = $('#monthly-budget');
+  const quota = $('#monthly-quota');
+  budget?.setCustomValidity(!Number.isFinite(Number(budget.value)) ? '请输入有限的月均预算。' : '');
+  quota?.setCustomValidity(Number(quota.value) > 100000 ? '最低月流量不能超过 100000 GB。' : '');
+  return form.reportValidity();
+}
+
 async function search(e, page = 1, submitted = null, {background = false} = {}) {
   e?.preventDefault();
   const form = $('#search');
-  if (!submitted && form.reportValidity && !form.reportValidity()) return;
+  if (!submitted && !validateSearchNumbers(form)) return;
   const seq = ++searchSequence;
   const params = new URLSearchParams(submitted || {view: 'plans'});
   if (!submitted) {
@@ -1017,7 +1057,9 @@ function renderDetail(item, billingPeriod) {
     el('span', safeItem.id || '', 'record-badge'),
     el('span', safeItem.primary ? '主目录记录' : '补充记录', 'record-scope-tag')
   );
-  titleGroup.append(badgeRow, el('h1', safeItem.name || '未命名机场'));
+  const title = el('h1', safeItem.name || '未命名机场');
+  title.tabIndex = -1;
+  titleGroup.append(badgeRow, title);
 
   const actionGroup = el('div', null, 'detail-action-group');
   const visit = outLink(safeItem.link?.url, '访问网站', safeItem.link?.type === 'verified_user_referral');
@@ -1057,7 +1099,9 @@ function renderDetail(item, billingPeriod) {
   const bar = el('div', null, 'plans-heading');
   const pricing = safeItem.pricing || {};
   const plans = list(pricing.plans);
-  bar.append(el('h2', `套餐价格（${plans.length} 组）`));
+  const plansTitle = el('h2', `套餐价格（${plans.length} 组）`);
+  plansTitle.tabIndex = -1;
+  bar.append(plansTitle);
 
   const label = el('label', '计费周期 ');
   const select = el('select');
@@ -1100,6 +1144,7 @@ function renderDetail(item, billingPeriod) {
       showAll.addEventListener('click', () => {
         select.value = '全部';
         draw();
+        plansTitle.focus();
       });
       filterHint.replaceChildren(
         el('span', `当前仅显示「${select.value}」的 ${shown.length} 组套餐（共 ${plans.length} 组）`),
@@ -1174,13 +1219,15 @@ async function loadDetail(view, {background = false} = {}) {
     const selector = '.plans-heading select';
     const previousSelect = view.rendered ? content.querySelector(selector) : null;
     const restoreFocus = previousSelect && document.activeElement === previousSelect;
-    const root = renderDetail(d.item, previousSelect?.value);
+    const root = renderDetail(d.item, previousSelect?.value ?? view.period);
     const {scrollX, scrollY} = window;
     content.replaceChildren(root);
     $('#detail-error').hidden = true;
     if (view.rendered) {
       if (restoreFocus) root.querySelector(selector)?.focus({preventScroll: true});
       window.scrollTo({left: scrollX, top: scrollY, behavior: 'instant'});
+    } else {
+      $('#detail-content h1')?.focus({preventScroll: true});
     }
     view.rendered = true;
     view.failed = false;
@@ -1230,9 +1277,17 @@ function route() {
   $('#detail').hidden = !match;
   if (!match) {
     detailBackRoute = airportList ? '#catalog' : '#compare';
+    const wasInDetail = Boolean(detailView);
     detailView = null;
     document.title = '航向 · 机场套餐目录与比价';
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior: 'auto'});
+    if (wasInDetail) {
+      const target = detailReturn?.route === detailBackRoute ? detailReturn.target : null;
+      const heading = airportList ? $('#catalog-title') : $('#plan-list-title');
+      (target?.isConnected && !target.disabled ? target : heading)?.focus();
+    } else if (location.hash) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior: 'auto'});
+    }
+    detailReturn = null;
     return refreshVisibleView();
   }
 
@@ -1248,11 +1303,9 @@ function route() {
     $('#detail-content').replaceChildren(el('p', '链接包含无效的编码字符', 'error'));
     return;
   }
-  if (detailView?.id === id) {
-    detailView.hash = location.hash;
-    return refreshVisibleView();
-  }
-  detailView = {id, hash: location.hash, rendered: false};
+  const period = new URLSearchParams(match[2]).get('period');
+  if (detailView?.hash === location.hash) return refreshVisibleView();
+  detailView = {id, period, hash: location.hash, rendered: false};
   $('#detail-error').hidden = true;
   window.scrollTo({top: 0, behavior: 'instant'});
   return loadDetail(detailView);
@@ -1283,6 +1336,9 @@ async function pollSnapshotChange(refresh = true) {
 }
 
 $('#search').addEventListener('submit', search);
+for (const id of ['#monthly-budget', '#monthly-quota']) {
+  $(id).addEventListener('input', (e) => e.target.setCustomValidity(''));
+}
 $('#search-reset')?.addEventListener('click', () => {
   searchSequence++;
   planRequest = null;
@@ -1293,8 +1349,6 @@ $('#search-reset')?.addEventListener('click', () => {
   $('#search [name="criterion"]').value = 'cheap';
   return search();
 });
-$('#search [name="monthlyOnly"]').addEventListener('change', search);
-$('#search [name="currency"]').addEventListener('change', search);
 for (const button of $$('[data-criterion]')) {
   button.addEventListener('click', () => {
     $('#search [name="criterion"]').value = button.getAttribute('data-criterion');
@@ -1425,7 +1479,7 @@ if (typeof setInterval === 'function') {
       if (body.duplicate) {
         status.textContent = body.existingSiteId
           ? `该域名已在目录中（${body.existingSiteId}），无需重复提交。`
-          : '该域名已在待审核候选池中，感谢反馈。';
+          : '该域名已提交过；如需补正，请填写更新后的入口或说明。';
       } else {
         status.textContent = '已提交成功，进入管理员审核候选池。';
         form.reset();

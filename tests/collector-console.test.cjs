@@ -34,7 +34,9 @@ function setup() {
   };
   const context = vm.createContext({ document: { querySelector: s => nodes[s.slice(1)], createElement: tag => new Node(tag), hidden: false }, window: { addEventListener() {} }, URL, Date, console, setInterval: fn => timers.push(fn), fetch: async (url, options) => {
     calls.push({ url, options, body: options.body ? JSON.parse(options.body) : null });
-    if (fixture.unauthorized) return { ok: false, status: 401, json: async () => ({ error: 'UNAUTHORIZED' }) };
+    if (url === '/api/admin/auth/session' || fixture.unauthorized) return { ok: false, status: 401, json: async () => ({ error: 'UNAUTHORIZED' }) };
+    if (url === '/api/admin/auth/login') return { ok: true, status: 200, json: async () => ({ authenticated: true, reviewer: JSON.parse(options.body).reviewer }) };
+    if (url === '/api/admin/auth/logout') return { ok: true, status: 200, json: async () => ({ authenticated: false }) };
     if (fixture.fetch) { const result = await fixture.fetch(url, options); if (result) return result; }
     let data = {};
     if (url.startsWith('/api/admin/status?view=')) data = { updateService: { status: 'paused' }, database: { tables: [{ name: 'evidence', count: 7 }] } };
@@ -49,19 +51,21 @@ function setup() {
   } });
   vm.runInContext(source, context);
   const run = code => vm.runInContext(code, context);
-  const connect = async () => { nodes.token.value = 'memory-only-test-token'; nodes.reviewer.value = '本地验证'; await nodes['auth-form'].dispatch('submit'); };
+  const connect = async () => { await run('initialSession'); calls.length = 0; nodes.token.value = 'memory-only-test-token'; nodes.reviewer.value = '本地验证'; await nodes['auth-form'].dispatch('submit'); };
   const click = (node, label) => node.querySelectorAll('button').find(n => n.textContent === label).dispatch('click');
   return { nodes, fixture, calls, timers, run, connect, click };
 }
 
-test('console connects with memory-only bearer and reports missing capability evidence honestly', async () => {
+test('console sends the token only to cookie login and reports missing capability evidence honestly', async () => {
   const h = setup(); await h.connect();
   assert.equal(h.nodes.token.value, '');
   assert.equal(h.nodes.workspace.hidden, false);
-  assert.equal(h.calls.length, 5);
-  assert.ok(h.calls.every(c => c.options.headers.Authorization === 'Bearer memory-only-test-token'));
+  assert.equal(h.calls.length, 6);
+  assert.deepEqual(h.calls[0].body, {token: 'memory-only-test-token', reviewer: '本地验证'});
+  assert.ok(h.calls.every(c => !c.options.headers.Authorization && c.options.credentials === 'same-origin'));
+  assert.ok(h.calls.slice(1).every(c => c.body === null));
   assert.equal(h.nodes['validation-matrix'].querySelectorAll('strong').filter(n => n.textContent === '未验证').length, 6);
-  assert.match(h.nodes['collection-summary'].textContent, /未连接/);
+  assert.match(h.nodes['collection-summary'].textContent, /已暂停/);
   assert.doesNotMatch(source, /localStorage|sessionStorage|innerHTML|insertAdjacentHTML/);
   assert.doesNotMatch(html, /\son\w+=|<style|style=/i);
 });
@@ -136,11 +140,12 @@ test('configuration saves bind expected revision and conflict preserves the draf
   assert.match(h.nodes['admin-status'].textContent, /REVISION_CONFLICT/);
 });
 
-test('unauthorized polling remains visible without inventing empty success', async () => {
+test('unauthorized polling announces expiry and clears private state', async () => {
   const h = setup(); await h.connect(); h.fixture.unauthorized = true; await h.run('load(false)');
   assert.equal(h.nodes['request-errors'].hidden, false);
-  assert.match(h.nodes['request-errors'].textContent, /UNAUTHORIZED/);
-  assert.match(h.nodes.events.textContent, /UNAUTHORIZED/);
+  assert.match(h.nodes['request-errors'].textContent, /登录会话已失效/);
+  assert.equal(h.nodes.workspace.hidden, true);
+  assert.equal(h.nodes.events.textContent, '');
 });
 
 test('successful save loads the returned revision and clears only the saved draft', async () => {
@@ -192,7 +197,9 @@ test('disconnect clears data and in-flight responses cannot restore management c
   const pending = h.run('load(false)'); await new Promise(resolve => setImmediate(resolve));
   await h.nodes.disconnect.dispatch('click'); release({ ok: true, status: 200, json: async () => ({ database: { snapshotId: 'must-not-return' } }) }); await pending;
   assert.equal(h.nodes.workspace.hidden, true); assert.equal(h.nodes.database.textContent, '');
-  assert.equal(h.run('adminToken'), ''); assert.equal(h.nodes['config-entry'].value, ''); assert.equal(h.nodes['config-advanced'].value, '');
+  assert.equal(h.run('authenticated'), false); assert.equal(h.run('reviewerName'), '');
+  assert.equal(h.nodes['config-entry'].value, ''); assert.equal(h.nodes['config-advanced'].value, '');
+  assert.equal(h.calls.at(-1).url, '/api/admin/auth/logout');
 });
 
 test('validate-all displays per-site queue and skip results while preserving configuration drafts', async () => {

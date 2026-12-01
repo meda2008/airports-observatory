@@ -1,11 +1,11 @@
 'use strict';
 const {Worker,parentPort,workerData}=require('node:worker_threads');
 
-function openPublicationWorker({filename,root}){
+function openPublicationWorker({filename,root,allowRetainedInputs}){
  const pending=new Map();
  let worker,closed=false,closing,sequence=0;
  function start(){
-  const current=new Worker(__filename,{workerData:{filename,root}});
+  const current=new Worker(__filename,{workerData:{filename,root,allowRetainedInputs}});
   function failed(){
    if(worker!==current)return;
    worker=null;
@@ -59,10 +59,10 @@ function openPublicationWorker({filename,root}){
 }
 
 if(parentPort&&workerData){
- const {filename,root}=workerData;
+ const {filename,root,allowRetainedInputs}=workerData;
  const store=require('./store.cjs').createStore({filename});
- const catalog=require('./catalog-db.cjs').openCatalogDb({filename,store,root});
- const publisher=require('./publisher.cjs').createPublisher({store,catalog,root});
+ const catalog=require('./catalog-db.cjs').openCatalogDb({filename,store,root,allowRetainedInputs});
+ const publisher=require('./publisher.cjs').createPublisher({store,catalog,root,allowRetainedInputs});
  parentPort.on('message',({id,op})=>{
   if(op==='close'){
    try{catalog.close();}finally{try{store.close();}finally{parentPort.close();}}
@@ -70,7 +70,7 @@ if(parentPort&&workerData){
   }
   try{
    const attempt=publisher.tick({force:op==='sync'});
-   const result=attempt.publicationResult||attempt;
+   const result=op==='sync'?(attempt.publicationResult||attempt):attempt;
    parentPort.postMessage({id,ok:op!=='sync'||result.status!=='failed',result});
   }
   catch(error){

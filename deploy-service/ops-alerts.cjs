@@ -11,15 +11,25 @@ function validateWebhookUrl(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   try {
     const u = new URL(raw.trim());
-    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    if (u.protocol !== 'https:' || u.username || u.password || u.hash) return null;
     return u.href;
   } catch {
     return null;
   }
 }
 
+function configuredWebhook(env = process.env, readFile = require('node:fs').readFileSync) {
+  const source = env.OPS_ALERT_WEBHOOK_URL_FILE;
+  if (source && env.OPS_ALERT_WEBHOOK_URL) throw Error('choose_one_ops_alert_webhook_source');
+  const raw = source ? readFile(source, 'utf8') : env.OPS_ALERT_WEBHOOK_URL;
+  if (!source && !raw) return '';
+  const url = validateWebhookUrl(raw);
+  if (!url) throw Error('invalid_ops_alert_webhook_url');
+  return url;
+}
+
 function createOpsAlerter({
-  webhookUrl = process.env.OPS_ALERT_WEBHOOK_URL || '',
+  webhookUrl = configuredWebhook(),
   cooldownMs = 15 * 60 * 1000,
   timeoutMs = 5000,
   fetchImpl = globalThis.fetch,
@@ -31,8 +41,9 @@ function createOpsAlerter({
   async function notify(key, {severity = 'warning', title = '', detail = ''} = {}) {
     if (!validUrl || typeof fetchImpl !== 'function' || !key) return {sent: false, reason: 'disabled'};
     const current = now();
-    const prev = lastSent.get(key) || 0;
-    if (current - prev < cooldownMs) return {sent: false, reason: 'cooldown'};
+    const prev = lastSent.get(key);
+    if (prev !== undefined && current - prev < cooldownMs) return {sent: false, reason: 'cooldown'};
+    lastSent.delete(key);
     lastSent.set(key, current);
     if (lastSent.size > 200) {
       const oldest = lastSent.keys().next().value;
@@ -51,9 +62,11 @@ function createOpsAlerter({
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload),
-        signal: globalThis.AbortSignal?.timeout?.(timeoutMs)
+        redirect: 'manual',
+        signal: AbortSignal.timeout(timeoutMs)
       });
-      return {sent: Boolean(res?.ok), status: res?.status ?? null};
+      await res?.body?.cancel().catch(() => {});
+      return {sent: Boolean(res?.ok), status: res?.status ?? null, ...(!res?.ok && {reason: 'receiver_rejected'})};
     } catch {
       return {sent: false, reason: 'network_error'};
     }
@@ -62,4 +75,4 @@ function createOpsAlerter({
   return {enabled: Boolean(validUrl), notify};
 }
 
-module.exports = {createOpsAlerter, validateWebhookUrl, sanitizeAlertText};
+module.exports = {createOpsAlerter, configuredWebhook, validateWebhookUrl, sanitizeAlertText};

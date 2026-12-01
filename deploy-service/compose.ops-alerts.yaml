@@ -1,0 +1,18 @@
+# Optional overlay for compose.three-services.yaml (and its public gateway).
+# Attach only API, only after an operator has provisioned a destination-filtered
+# network to the approved HTTPS receiver. No default or implicit egress.
+services:
+  api:
+    environment:
+      OPS_ALERT_WEBHOOK_URL_FILE: /run/secrets/ops-alert-webhook-url
+    volumes:
+      - type: bind
+        source: ${OPS_ALERT_WEBHOOK_URL_FILE:?Set the path to the approved HTTPS receiver URL file}
+        target: /run/secrets/ops-alert-webhook-url
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [ops-alert-egress]
+networks:
+  ops-alert-egress:
+    external: true
+    name: ${OPS_ALERT_EGRESS_NETWORK:?Set the existing destination-filtered alert egress network}

@@ -397,7 +397,8 @@ main {
   box-shadow: var(--shadow-sm);
 }
 
-.filter-bar label {
+.filter-bar > label,
+.filter-bar > .filter-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1264,6 +1265,7 @@ footer:not(.site-footer) {
 }
 
 .plan-filter label,
+.plan-filter .filter-field,
 .plan-advanced-controls label {
   display: grid;
   gap: 6px;
@@ -1271,6 +1273,13 @@ footer:not(.site-footer) {
   color: var(--ink-secondary);
   font-size: 12.5px;
   font-weight: 600;
+}
+
+.filter-hint {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.35;
 }
 
 .plan-filter input:not([type="checkbox"]),
@@ -1761,7 +1770,8 @@ footer:not(.site-footer) {
     gap: 12px;
   }
 
-  .filter-bar label,
+  .filter-bar > label,
+  .filter-bar > .filter-field,
   .filter-bar .grow {
     flex: 1 1 100%;
   }
@@ -2282,7 +2292,8 @@ footer:not(.site-footer) {
   }
 
   .public-directory .header-inner {
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
 
   .brand {
@@ -2294,6 +2305,7 @@ footer:not(.site-footer) {
   }
 
   .public-directory .main-nav {
+    flex-wrap: wrap;
     gap: 3px;
     min-width: 0;
   }
@@ -2321,6 +2333,16 @@ footer:not(.site-footer) {
     padding: 0 5px;
     font-size: 11px;
   }
+}
+
+@media (max-width: 380px) {
+  .public-directory .main-nav {
+    flex-basis: 100%;
+  }
+}
+
+.public-directory :is(#catalog-title, #plan-list-title, .plans-heading h2, .offer-name, .card-title, .card-actions a) {
+  scroll-margin-block-start: 7rem;
 }
 
 /* Batch 1: Offer Row Direct Outbound CTA */

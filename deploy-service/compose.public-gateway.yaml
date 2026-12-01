@@ -5,6 +5,7 @@ services:
     mem_limit: 1g
     cpus: 0.35
     environment:
+      AIRPORTS_STARTUP_MODE: restore
       NODE_OPTIONS: --max-old-space-size=768
   collector:
     user: "1000:1000"

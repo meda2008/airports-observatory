@@ -9,9 +9,26 @@ async function handleMeasurementApi({req,res,url,send,measurements,catalogStore}
  if(req.method==='GET'&&route==='/api/admin/measurements/timeline'){const site=catalogStore.getSite(url.searchParams.get('siteId'));send(res,site?200:404,site?require('../lib/historical-evidence-timeline.cjs').buildHistoricalEvidenceTimeline(site):{error:'site_not_found'});return true;}
  if(req.method!=='POST')return false;
  let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>16384){send(res,413,{error:'request_too_large'});return true;}}const value=body?JSON.parse(body):{};
- if(typeof value.actor!=='string'||!value.actor.trim()){send(res,400,{error:'actor_required'});return true;}
+ if(typeof value?.actor!=='string'||!value.actor.trim()){send(res,400,{error:'actor_required'});return true;}
  let result;
- if(route==='/api/admin/measurements/control')result=measurements.setEnabled(value.enabled);
+ if(route==='/api/admin/measurements/control'){
+  try{result=measurements.setEnabled(value.enabled);}
+  catch(error){
+   if(error.message!=='measurement_collector_handoff_required')throw error;
+   send(res,409,{error:error.message});return true;
+  }
+ }
+ else if(route==='/api/admin/measurements/executor-handoff'){
+  if(Object.keys(value).some(key=>!['actor','expectedOwner','previousExecutorStopped'].includes(key))){
+   send(res,400,{error:'invalid_measurement_executor_handoff'});return true;
+  }
+  try{result=measurements.handoffToCollector(value);}
+  catch(error){
+   if(error.message==='invalid_measurement_executor_handoff'){send(res,400,{error:error.message});return true;}
+   if(!['measurement_collector_handoff_unavailable','measurement_executor_owner_changed','measurement_sampling_must_be_paused','measurement_executor_has_active_leases'].includes(error.message))throw error;
+   send(res,409,{error:error.message});return true;
+  }
+ }
  else if(route==='/api/admin/measurements/profile'){if(value.profile?.synthetic)throw Error('synthetic_profile_forbidden_on_production_api');if(!catalogStore.getSite(value.profile?.siteId))throw Error('measurement_catalog_identity_missing');result=measurements.configure(value.profile);result={profileId:result.profile.id,revision:result.revision};}
  else if(route==='/api/admin/measurements/request-run')result=measurements.requestRun(value.profileId);
  else if(route==='/api/admin/measurements/propose')result=value.profileIds?require('../lib/measurement-conclusions.cjs').proposeBatch({measurements,catalogStore,profileIds:value.profileIds,observationIdsByProfile:value.observationIdsByProfile||{}}):require('../lib/measurement-conclusions.cjs').propose({measurements,catalogStore,profileId:value.profileId});

@@ -6,6 +6,30 @@ test('scoped loop sends only requested site to claim and exits on shutdown',asyn
  await runCollectorLoop({signal:controller.signal,siteId:'A159',request:async(op,input)=>{if(op==='control')return{engineEnabled:true,executionMode:'standalone'};if(op==='claim'){claimed.push(input.siteId);controller.abort();return{job:null};}return{};},browserFactory:async()=>{throw Error('idle claim must not open browser');},log:()=>{}});
  assert.deepEqual(claimed,['A159']);
 });
+test('scoped web heartbeats advertise the configured scope, not just the current claim',async()=>{
+ for(const [input,expectedIds,expectedScope] of [
+  [{siteId:'A159',siteIds:['A002','A057']},['A159'],{siteId:'A159'}],
+  [{siteId:'',siteIds:['A002','A057']},['A002','A057'],{siteIds:['A002','A057']}],
+  [{siteId:'',siteIds:[]},[undefined],{siteId:null}],
+ ]){
+  const controller=new AbortController(),claimed=[],beats=[];
+  await runCollectorLoop({...input,signal:controller.signal,pollMs:1000,log:()=>{},browserFactory:async()=>assert.fail('unexpected browser'),request:async(op,payload)=>{
+   if(op==='control')return{engineEnabled:true,executionMode:'standalone'};
+   if(op==='claim'){claimed.push(payload.siteId);if(claimed.length===expectedIds.length)controller.abort();return{job:null};}
+   if(op==='heartbeat')beats.push(payload.details);
+   return{};
+  }});
+  assert.deepEqual(claimed,expectedIds);
+  assert.ok(beats.length);
+  for(const details of beats){
+   const {siteId,siteIds}=expectedScope;
+   assert.equal(Object.hasOwn(details,'siteId'),Object.hasOwn(expectedScope,'siteId'));
+   assert.equal(details.siteId,siteId);
+   assert.deepEqual(details.siteIds,siteIds);
+  }
+ }
+});
+
 test('transport uses internal authenticated API without following redirects',async()=>{
  let call;const request=createWebTransport({baseUrl:'http://api:8080',token:'test-secret',fetchImpl:async(...args)=>(call=args,{ok:true,json:async()=>({engineEnabled:false})})});
  assert.deepEqual(await request('control'),{engineEnabled:false});assert.equal(String(call[0]),'http://api:8080/internal/web-collector/control');assert.equal(call[1].headers.authorization,'Bearer test-secret');assert.equal(call[1].redirect,'error');
@@ -61,6 +85,115 @@ function outboxFixture(t){
  const packet=job=>({jobId:job.jobId,token:job.token,captures:[{url:'https://fixture.example/',body:'original synthetic evidence'}]});
  return {output,job,pending,packet};
 }
+
+test('shutdown aborts the active web collection and closes its browser before the loop drains', {timeout:3000}, async t=>{
+ const {output,job}=outboxFixture(t),claimed=job('A001','job1','run1');
+ const controller=new AbortController(),calls=[];
+ const started=Promise.withResolvers(),closed=Promise.withResolvers();
+ const running=runCollectorLoop({output,signal:controller.signal,log:()=>{},browserFactory:async()=>({close:async()=>{calls.push('close');closed.resolve();}}),
+  collect:async(_site,{signal,beforePage})=>{
+   started.resolve(signal);
+   await closed.promise;
+   await assert.rejects(beforePage,/collector_stopping/);
+   return {captures:[]};
+  },request:async(op)=>{
+   calls.push(op);
+   if(op==='control')return {engineEnabled:true,executionMode:'standalone'};
+   if(op==='claim')return {job:claimed};
+   return {};
+  }});
+ const activeSignal=await started.promise;
+ controller.abort();
+ assert.equal(activeSignal.aborted,true);
+ await running;
+ assert.equal(calls.filter(op=>op==='close').length,1);
+ assert.ok(!calls.includes('receive')&&!calls.includes('complete'));
+ assert.equal(JSON.parse(fs.readFileSync(path.join(output,'A001-job1-run1','runtime-error.json'))).reason,'collector_stopping');
+});
+
+test('active cancellation archives evidence and acknowledges rather than completing or replaying it',async t=>{
+ const {output,job}=outboxFixture(t),claimed=job('A001','job1','run1');
+ const calls=[];
+ const worker=createWebCollector({output,log:()=>{},browserFactory:async()=>({close:async()=>{}}),
+  collect:async()=>({captures:[{url:claimed.site.config.entryUrl,body:'original synthetic evidence',observedAt:'2026-11-14T00:00:00Z',kind:'operator_visible_page'}]}),
+  request:async(op,input)=>{
+   calls.push(op);
+   if(op==='control')return {engineEnabled:true,executionMode:'standalone'};
+   if(op==='claim')return {job:claimed};
+   if(op==='receive')throw Object.assign(Error('collector_cancellation_requested'),{status:409});
+   if(op==='cancel'){assert.equal(input.token,claimed.token);return {status:'cancelled'};}
+   return {};
+  }});
+ t.after(()=>worker.stop());
+ assert.equal((await worker.runOne()).status,'cancelled');
+ const dir=path.join(output,'A001-job1-run1');
+ assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'cancelled-pending-submission.json'))).packet.captures[0].body,'original synthetic evidence');
+ assert.ok(!fs.existsSync(path.join(dir,'pending-submission.json')));
+ assert.equal(calls.filter(op=>op==='cancel').length,1);assert.ok(!calls.includes('complete'));
+});
+
+test('replay acknowledges cancellation that arrives between run lookup and lease renewal',async t=>{
+ const {output,job,pending,packet}=outboxFixture(t),claimed=job('A001','job1','run1');
+ const raw=JSON.stringify({...claimed,packet:packet(claimed)}),{dir,file}=pending(claimed,raw),calls=[];
+ const worker=createWebCollector({output,log:()=>{},request:async op=>{
+  calls.push(op);
+  if(op==='control')return {engineEnabled:true,executionMode:'standalone'};
+  if(op==='run')return {status:'leased'};
+  if(op==='renew')throw Object.assign(Error('collector_cancellation_requested'),{status:409});
+  if(op==='cancel')return {status:'cancelled'};
+ }});
+ t.after(()=>worker.stop());
+ assert.equal((await worker.runOne()).status,'cancelled');
+ assert.deepEqual(calls.filter(op=>op!=='heartbeat'),['control','run','renew','cancel']);
+ assert.equal(fs.readFileSync(path.join(dir,'cancelled-pending-submission.json'),'utf8'),raw);
+ assert.ok(!fs.existsSync(file));
+});
+
+test('permanent evidence rejection retries only empty checkpoint completion and preserves the packet',async t=>{
+ const {output,job}=outboxFixture(t),claimed=job('A001','job1','run1');
+ let receives=0,completes=0;
+ const worker=createWebCollector({output,log:()=>{},browserFactory:async()=>({close:async()=>{}}),
+  collect:async()=>({captures:[{url:claimed.site.config.entryUrl,body:'original synthetic evidence',observedAt:'2026-11-14T00:00:00Z',kind:'operator_visible_page'}]}),
+  request:async(op,input)=>{
+   if(op==='control')return {engineEnabled:true,executionMode:'standalone'};
+   if(op==='claim')return {job:claimed};
+   if(op==='run')return {status:'leased'};
+   if(op==='receive'){receives++;throw Object.assign(Error('collector_evidence_rejected'),{status:422});}
+   if(op==='complete'){
+    assert.equal(input.checkpoint.type,'collector_evidence_rejected');assert.ok(!Object.hasOwn(input,'captures'));
+    if(++completes===1)throw Object.assign(Error('temporarily unavailable'),{status:503});
+    return {status:'blocked'};
+   }
+   return {};
+  }});
+ t.after(()=>worker.stop());
+ assert.equal((await worker.runOne()).status,'submission_deferred');
+ const dir=path.join(output,'A001-job1-run1'),file=path.join(dir,'pending-submission.json'),original=fs.readFileSync(file);
+ assert.equal((await worker.runOne()).status,'blocked');
+ assert.deepEqual([receives,completes],[1,2]);
+ assert.deepEqual(fs.readFileSync(file),original);
+ assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'pending-submission-hold.json'))).reason,'collector_evidence_rejected');
+});
+
+test('an active configuration lease conflict retains evidence without completing the stale lease',async t=>{
+ const {output,job}=outboxFixture(t),claimed=job('A001','job1','run1'),calls=[];
+ const worker=createWebCollector({output,log:()=>{},browserFactory:async()=>({close:async()=>{}}),
+  collect:async()=>({captures:[{url:claimed.site.config.entryUrl,body:'original synthetic evidence',observedAt:'2026-11-14T00:00:00Z',kind:'operator_visible_page'}]}),
+  request:async op=>{
+   calls.push(op);
+   if(op==='control')return {engineEnabled:true,executionMode:'standalone'};
+   if(op==='claim')return {job:claimed};
+   if(op==='receive')throw Object.assign(Error('collector_lease_conflict'),{status:409});
+   return {};
+  }});
+ t.after(()=>worker.stop());
+ const result=await worker.runOne();
+ assert.equal(result.status,'submission_deferred');assert.equal(result.reason,'collector_lease_conflict');
+ const dir=path.join(output,'A001-job1-run1');
+ assert.ok(fs.existsSync(path.join(dir,'pending-submission.json')));
+ assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'pending-submission-hold.json'))).reason,result.reason);
+ assert.ok(!calls.includes('cancel')&&!calls.includes('complete'));
+});
 
 test('expired outbox entry preserves original bytes and does not block unrelated claims or recollect its job',async t=>{
  const {output,job,pending,packet}=outboxFixture(t);

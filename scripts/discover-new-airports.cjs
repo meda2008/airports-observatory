@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const cp = require('node:child_process');
 const net = require('node:net');
+const {stripCandidateReferrals} = require('../lib/candidate-url.cjs');
 
 const IGNORED_HOSTS = new Set([
   'github.com', 'raw.githubusercontent.com', 'gist.github.com', 'gitlab.com',
@@ -13,8 +14,6 @@ const IGNORED_HOSTS = new Set([
   'apple.com', 'play.google.com', 'microsoft.com', 'example.com', 'example.org',
   'localhost', '127.0.0.1'
 ]);
-
-const AFF_PARAM_RE = /^(?:aff|affid|affiliate|ref|referral|invite|invite_code|code|from)$/i;
 
 function isIgnoredHost(hostname) {
   const h = String(hostname || '').toLowerCase().replace(/^www\./, '');
@@ -32,10 +31,7 @@ function normalizeCandidateUrl(raw) {
     const u = new URL(String(raw || '').trim());
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
     if (isIgnoredHost(u.hostname)) return null;
-    for (const k of [...u.searchParams.keys()]) {
-      if (AFF_PARAM_RE.test(k)) u.searchParams.delete(k);
-    }
-    return {url: u.origin + '/', hostname: u.hostname.toLowerCase()};
+    return {url: stripCandidateReferrals(u), hostname: u.hostname.toLowerCase()};
   } catch {
     return null;
   }
@@ -50,7 +46,7 @@ function extractCandidateLinks(text = '') {
     const label = m[1].replace(/[`*_~]/g, '').trim().slice(0, 80);
     found.set(norm.hostname, {name: label || norm.hostname, url: norm.url, hostname: norm.hostname});
   }
-  const bareUrlRe = /https:\/\/[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:\/[^\s"'<>)\]]*)?/g;
+  const bareUrlRe = /https:\/\/[^\s"'<>()[\]`]+/g;
   for (const m of String(text).matchAll(bareUrlRe)) {
     const norm = normalizeCandidateUrl(m[0]);
     if (!norm || found.has(norm.hostname)) continue;
@@ -100,43 +96,110 @@ function ingestCandidates(store, candidates, {dryRun = false} = {}) {
   return {total: candidates.length, insertedCount: inserted.length, duplicateCount: duplicates.length, rejectedCount: rejected.length, inserted, duplicates, rejected};
 }
 
-function searchGithubCandidates(query = '机场 导航 OR 机场 评测', limit = 10) {
-  const proc = cp.spawnSync('gh', ['search', 'repos', query, '--limit', String(limit), '--json', 'fullName,url,description,homepageUrl'], {
+function searchGithubCandidates(spawnSync) {
+  const proc = spawnSync('gh', ['search', 'repos', '机场 导航 OR 机场 评测', '--limit', '10', '--json', 'fullName,url,description,homepageUrl'], {
     encoding: 'utf8',
     timeout: 20000,
     windowsHide: true
   });
-  if (proc.status !== 0) return [];
-  const repos = JSON.parse(proc.stdout || '[]');
+  if (proc.error?.code === 'ENOENT') throw Error('gh was not found; install it or specify --file');
+  if (proc.error?.code === 'ETIMEDOUT') throw Error('gh search timed out after 20 seconds');
+  if (proc.error?.code === 'ENOBUFS') throw Error('gh search output exceeded its buffer limit');
+  if (proc.error) throw Error('gh search process could not run');
+  if (proc.signal) throw Error(`gh search was interrupted by ${proc.signal}`);
+  if (proc.status !== 0) throw Error(`gh search failed (exit ${proc.status}); check gh authentication and connectivity`);
+  let repos;
+  try { repos = JSON.parse(proc.stdout); }
+  catch { throw Error('gh search did not return valid JSON'); }
+  if (!Array.isArray(repos) || repos.some((r) => !r || typeof r.fullName !== 'string' || !r.fullName ||
+    [r.description, r.homepageUrl].some((field) => field != null && typeof field !== 'string'))) {
+    throw Error('gh search returned an unexpected repository list');
+  }
   const texts = repos.map((r) => [r.fullName, r.description, r.homepageUrl].filter(Boolean).join(' ')).join('\n');
   return extractCandidateLinks(texts).map((c) => ({...c, source: 'github_auto_discovery'}));
 }
 
-if (require.main === module) {
-  const args = process.argv.slice(2);
-  const dryRun = args.includes('--dry-run');
-  const fileIdx = args.indexOf('--file');
-  const dbIdx = args.indexOf('--db');
-  const root = path.resolve(__dirname, '..');
-  const existingHosts = loadExistingHostnames(root);
-  let candidates = [];
-  if (fileIdx !== -1 && args[fileIdx + 1]) {
-    const content = fs.readFileSync(args[fileIdx + 1], 'utf8');
+function parseDiscoveryArgs(args) {
+  const options = {};
+  const valueFlags = {'--file': 'inputFile', '--db': 'filename', '--interval-minutes': 'intervalMinutes'};
+  for (let i = 0; i < args.length; i++) {
+    const flag = args[i];
+    if (flag === '--dry-run' && !options.dryRun) { options.dryRun = true; continue; }
+    if (!Object.hasOwn(valueFlags, flag) || Object.hasOwn(options, valueFlags[flag])) throw Error('unknown or repeated discovery option');
+    const value = args[++i];
+    if (!value?.trim() || value.startsWith('--')) throw Error(`${flag} requires a value`);
+    options[valueFlags[flag]] = value;
+  }
+  if (options.intervalMinutes !== undefined) {
+    const minutes = Number(options.intervalMinutes);
+    if (!/^\d+$/.test(options.intervalMinutes) || minutes < 1 || minutes > 10080) throw Error('--interval-minutes must be a whole number from 1 to 10080');
+    if (options.dryRun || !options.filename || options.filename === ':memory:') throw Error('--interval-minutes requires --db with an existing database file and cannot be combined with --dry-run');
+    options.intervalMs = minutes * 60000;
+  }
+  options.dryRun ||= !options.filename;
+  return options;
+}
+
+function runDiscovery(options, spawnSync) {
+  const {dryRun, filename, inputFile, intervalMs} = options;
+  if (intervalMs) {
+    try { if (!fs.statSync(filename).isFile()) throw Error(); }
+    catch { throw Error('scheduled discovery requires an existing --db file'); }
+  }
+  const existingHosts = loadExistingHostnames();
+  let candidates;
+  if (inputFile) {
+    let content;
+    try { content = fs.readFileSync(inputFile, 'utf8'); }
+    catch (error) { throw Error(`could not read the discovery --file input (${error.code || 'read failed'})`); }
     candidates = discoverFromText(content, {existingHosts, source: 'file_auto_discovery'});
   } else {
-    candidates = searchGithubCandidates().filter((c) => !existingHosts.has(c.hostname));
+    candidates = searchGithubCandidates(spawnSync).filter((c) => !existingHosts.has(c.hostname));
   }
-  if (dryRun || dbIdx === -1) {
-    console.log(JSON.stringify({dryRun: true, discoveredCount: candidates.length, candidates}, null, 2));
-  } else {
-    const {createStore} = require('../deploy-service/store.cjs');
-    const store = createStore({filename: args[dbIdx + 1]});
+  if (dryRun) return {dryRun: true, discoveredCount: candidates.length, candidates};
+  const {createStore} = require('../deploy-service/store.cjs');
+  let store;
+  try { store = createStore({filename}); }
+  catch (error) { throw Error(`could not open the discovery --db store (${error.code || 'open failed'})`); }
+  try { return ingestCandidates(store, candidates); }
+  finally { store.close(); }
+}
+
+function runDiscoveryCli(args, {
+  log = console.log, report = console.error, onResult = () => {},
+  spawnSync = cp.spawnSync, setTimer = setInterval
+} = {}) {
+  let options;
+  try { options = parseDiscoveryArgs(args); }
+  catch (error) {
+    report(JSON.stringify({status: 'failed', error: error.message}));
+    onResult(2);
+    return;
+  }
+  const tick = () => {
+    const context = options.intervalMs ? {attemptedAt: new Date().toISOString()} : {};
+    let code = 0;
     try {
-      console.log(JSON.stringify(ingestCandidates(store, candidates, {dryRun: false}), null, 2));
-    } finally {
-      store.close();
+      const result = runDiscovery(options, spawnSync);
+      const {total, insertedCount, duplicateCount, rejectedCount} = result;
+      const summary = {...context, status: rejectedCount ? 'partial_failure' : 'completed', total, insertedCount, duplicateCount, rejectedCount};
+      log(options.intervalMs ? JSON.stringify(summary) : JSON.stringify(result, null, 2));
+      if (rejectedCount) {
+        code = 1;
+        report(JSON.stringify({...context, status: 'failed', error: 'candidate ingestion reported rejections', rejectedCount}));
+      }
+    } catch (error) {
+      code = 1;
+      report(JSON.stringify({...context, status: 'failed', error: error.message}));
     }
-  }
+    onResult(code);
+  };
+  tick();
+  if (options.intervalMs) return setTimer(tick, options.intervalMs);
+}
+
+if (require.main === module) {
+  runDiscoveryCli(process.argv.slice(2), {onResult: (code) => { process.exitCode = code; }});
 }
 
 module.exports = {
@@ -145,5 +208,6 @@ module.exports = {
   extractCandidateLinks,
   loadExistingHostnames,
   discoverFromText,
-  ingestCandidates
+  ingestCandidates,
+  runDiscoveryCli
 };

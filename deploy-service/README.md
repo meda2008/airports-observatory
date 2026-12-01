@@ -4,19 +4,22 @@
 
 此目录包含独立运行的 Web、发布服务和调度器，不使用 Codex 定时任务。当前增加控制台管理的 `standalone` 独立后台路径，运行方式见 [STANDALONE_SERVICE.md](STANDALONE_SERVICE.md)。旧 `iab_bridge` 路径：调度器每30秒检查逐站到期时间，浏览器执行需要在线的 Codex 内置浏览器执行端；仅后台进程启动不等于网站会自动采集。旧 Worker 仍暂停，124条历史排队不自动领取。完整控制接口见当前产品文档，以下每分钟 Worker 等描述为历史路径。SQLite WAL供同一主机共享，不支持多台机器共享SQLite文件。
 
-## 启动
+## 旧 Compose：仅用于兼容运行
 
-从仓库根目录执行：
+推荐入口是 [根目录运行指南](../RUNNING.md) 中的三服务。此节仅适用于旧的 `deploy-service/compose.yaml`（旧 Web、调度、发布与采集角色）；不要与 `compose.three-services.yaml` 或 `compose.public-gateway.yaml` 混用。以下命令从仓库根目录执行，省略 `-f` 不会选中该文件。
 
-```powershell
-Copy-Item deploy-service/.env.example deploy-service/.env
-# 编辑.env，设置随机ADMIN_TOKEN，以及你选择的LLM_ENDPOINT/API_KEY/MODEL。
-docker compose -f deploy-service/compose.yaml up -d --build
+```bash
+test -f deploy-service/.env || cp deploy-service/.env.example deploy-service/.env
+# 编辑文件，设置不同于示例值的随机 ADMIN_TOKEN；其余私有配置按需填写。
+docker compose --env-file deploy-service/.env -f deploy-service/compose.yaml build web
+docker compose --env-file deploy-service/.env -f deploy-service/compose.yaml up -d --no-build --pull never
 ```
 
-本地已有.env时不要覆盖。默认只绑定127.0.0.1:8080，公网部署请用你自己的域名与HTTPS反向代理转发到该端口。不要把SQLite、.env、账号文件和原始采集证据映射为静态站点目录。API和Worker需要持续运行；GitHub Pages仅静态托管，无法承载本服务。
+`--env-file` 明确给 Compose 提供插值输入（含 Web 的 `ADMIN_TOKEN`）；旧后台服务另从同一个 `.env` 导入其服务环境。`build web` 先构建供旧服务共同使用的完整镜像，再启动，避免在启动时为其他角色拉取同名镜像。不要覆盖已有 `.env`，也不要在服务监听或旧卷仍在使用时运行以上命令。旧 Web 只映射 `127.0.0.1:8080`；可选 HTTPS 见下文。
 
-环境变量：STORE_FILE（默认/data/collector.sqlite）、ADMIN_TOKEN、LLM_ENDPOINT（完整HTTPS兼容chat/completions接口）、LLM_API_KEY、LLM_MODEL、POLL_MS（默认60000）。LLM未配置时页面原文仍保留，任务标llm_not_configured，不编造字段。使用LLM按你所选服务商计费；本次未配置或调用收费模型。
+旧独立采集进程的 `STANDALONE_OUTPUT_DIR` 为 `/data/standalone-receipts`，`STANDALONE_SESSION_DIR` 为 `/data/standalone-sessions`，由现有 `observatory-data` 卷持久化，不在不可写的 `/app` 内。原生独立采集进程未设置 `STANDALONE_OUTPUT_DIR` 时仍使用历史 checkout 路径 `work/standalone-collection-20261110/`；旧回执不会自动迁移。备份时保持这些路径私有，并单独保全历史回执和会话。不要将 SQLite、`.env`、账号文件或采集原文映射为静态站点内容。旧 `collection/workflow.mjs` 需要完整源码和注入的本地浏览器，不随部署镜像提供。
+
+其他旧环境变量：`STORE_FILE`（容器 `/data/collector.sqlite`）、`LLM_ENDPOINT`（完整 HTTPS 兼容 chat/completions 接口）、`LLM_API_KEY`、`LLM_MODEL`、`POLL_MS`（默认 `60000`）。LLM 未配置时保留页面原文并标记 `llm_not_configured`；不编造字段。启动容器不等同于授权启用采集。
 
 ## 数据链
 
@@ -40,9 +43,11 @@ docker compose -f deploy-service/compose.yaml up -d --build
 
 ## 验收及运维
 
-node --test tests/deploy-*.test.cjs tests/needs-search.test.cjs
+```bash
+node --test tests/deploy-*.test.cjs tests/needs-search.test.cjs tests/three-services-packaging.test.cjs tests/measurement-sidecar-compose.test.cjs
+```
 
-GET /health；GET /api/search；GET /api/changes。管理接口必须Bearer令牌，含jobs/proposals/evidence/review/referrals。令牌不保存到浏览器持久存储。
+`GET /health` 仅检查存活，`GET /ready` 检查目录是否就绪。公共只读接口见 [根目录指南](../RUNNING.md#4-常用只读接口)。直连回环端口的 `/api/admin/*` 要求 Bearer 令牌或管理端登录建立的 `HttpOnly` 会话 Cookie；公开 Caddy 入口不转发管理路径。
 
 持久卷备份需一致性SQLite备份，勿仅拷贝运行中的主文件丢WAL。任务lease过期可恢复；后台错误不会标成机场停服。升级前备份数据卷。Docker build日志留在work/site-collector-service/docker-build.log。
 
@@ -88,10 +93,14 @@ GitHub 仓库核验和后续接入见下节。CF/访问验证的 `clickConfirmed
 
 本次两页条款确认后的续采：A149光速云、A151星岛梦已实际登录并解除原条款断点。分别读取5篇、4篇未读客户端教程（已读Windows文章复用），iOS说明逐字自查后补入compatibility，明确`literal_source_self_review_not_independent`，不称独立人工复核。两站退款/隐私原文仍缺；既有报价和支付不重扫、不建单。新增显式`includeClientGuides`开关，默认不读客户端教程，仅逐站启用时采集可见教程卡片，付款/订阅动作仍拒绝。原文、页面日期、采集时间、审核及恢复回执在`work/site-collector-service/terms-resume-20261103/`；本次相关最终门禁68/68，本地HTTP及浏览器已确认新条件展示。旧版IAB保留页的关闭接口返回不可用，本次新建的两张采集页已经关闭。
 
-Linux + `<YOUR_DOMAIN>`，模型待定。DNS的A/AAAA记录应指向实际Linux服务器；服务器开放80/443。若该域名已有网站，先确认切换计划，不能覆盖既有业务。
+### 可选：旧 Compose 的公网 TLS
+
+仅叠加到旧 `compose.yaml`。先在私有 `deploy-service/.env` 设置 `PUBLIC_WEB_HOST` 为实际公网 DNS 主机名（不要带 `https://`、端口或路径）。Compose 会将它注入 Caddy；未设置时配置失败，不会悄悄退为 HTTP。DNS 的 A/AAAA 记录必须指向部署服务器，TCP 80/443 必须可达；UDP 443 可用于 HTTP/3。若已有反向代理、监听端口或网站，先确认切换计划，不能覆盖既有业务。
 
 ```sh
-docker compose -f deploy-service/compose.yaml -f deploy-service/compose.production.yaml up -d --build
+docker compose --env-file deploy-service/.env -f deploy-service/compose.yaml -f deploy-service/compose.production.yaml config --quiet
+docker compose --env-file deploy-service/.env -f deploy-service/compose.yaml -f deploy-service/compose.production.yaml build web
+docker compose --env-file deploy-service/.env -f deploy-service/compose.yaml -f deploy-service/compose.production.yaml up -d --no-build
 ```
 
-Caddy在DNS正确且端口可达时申请HTTPS证书。无需把8080直接暴露公网。尚未提供SSH地址/登录用户或已有服务器连接，因此本地准备不等于已部署公网域名。
+Caddy 在 DNS 与端口正确时自动申请 HTTPS 证书，证书状态保存在 `caddy-data` 卷中。应用的 `8080` 仍只绑定回环地址，公开入口拦截控制台、管理 API 与内部 RPC。三服务公网入口请使用 [独立网关说明](three-services/PUBLIC_DEPLOYMENT.md)，不要同时启动两个反代。

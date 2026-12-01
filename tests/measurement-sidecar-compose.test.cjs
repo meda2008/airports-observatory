@@ -37,6 +37,13 @@ test('measurement DB is separate while existing collector volume and disabled de
   const production = read('deploy-service/compose.production.yaml');
   assert.doesNotMatch(production.split('  proxy:')[0], /ports:/);
 });
+test('legacy standalone persists receipts and sessions outside the image and Caddy requires its host', () => {
+  const standalone = service('standalone');
+  assert.match(standalone, /STANDALONE_OUTPUT_DIR: \/data\/standalone-receipts/);
+  assert.match(standalone, /STANDALONE_SESSION_DIR: \/data\/standalone-sessions/);
+  assert.match(standalone, /- observatory-data:\/data/);
+  assert.match(read('deploy-service/compose.production.yaml'), /PUBLIC_WEB_HOST: \$\{PUBLIC_WEB_HOST:\?/);
+});
 test('image copies runtime allowlist rather than the private deployment directory', () => {
   const docker = read('deploy-service/Dockerfile');
   assert.doesNotMatch(docker, /^COPY deploy-service \/app\/deploy-service/m);
@@ -82,9 +89,21 @@ test('slim image bootstraps only public Node roots and keeps official HTTPS veri
   assert.doesNotMatch(docker, /NODE_TLS_REJECT_UNAUTHORIZED|Verify-Peer.*false|trusted=yes|strict-ssl.*false|--insecure/);
 });
 test('optional Docker CLI validates resolved Compose contracts without reading service env files', { skip: process.env.RUN_MEASUREMENT_COMPOSE_VALIDATION !== '1' }, () => {
-  const r = spawnSync('docker', ['compose', '--env-file', 'deploy-service/measurement-sidecar/compose.example.env', '-f', 'deploy-service/compose.yaml', '-f', 'deploy-service/compose.production.yaml', '--profile', 'measurement-route', 'config', '--no-env-resolution', '--format', 'json'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  const args = ['compose', '--env-file', 'deploy-service/measurement-sidecar/compose.example.env', '-f', 'deploy-service/compose.yaml', '-f', 'deploy-service/compose.production.yaml', '--profile', 'measurement-route', 'config', '--no-env-resolution', '--format', 'json'];
+  const env = { ...process.env };
+  delete env.PUBLIC_WEB_HOST;
+  const options = { cwd: root, env, encoding: 'utf8', windowsHide: true, timeout: 30000 };
+  const missingHost = spawnSync('docker', args, options);
+  assert.notEqual(missingHost.status, 0);
+  assert.match(missingHost.stderr, /PUBLIC_WEB_HOST/);
+  const r = spawnSync('docker', args, { ...options, env: { ...env, PUBLIC_WEB_HOST: 'legacy.example.invalid' } });
   assert.equal(r.status, 0, r.stderr);
   const config = JSON.parse(r.stdout);
+  assert.equal(config.services.proxy.environment.PUBLIC_WEB_HOST, 'legacy.example.invalid');
+  const standalone = config.services.standalone;
+  assert.equal(standalone.environment.STANDALONE_OUTPUT_DIR, '/data/standalone-receipts');
+  assert.equal(standalone.environment.STANDALONE_SESSION_DIR, '/data/standalone-sessions');
+  assert(standalone.volumes.some(v => v.type === 'volume' && v.source === 'observatory-data' && v.target === '/data'));
   assert.equal(config.services.measurements.network_mode, 'service:measurement-proxy');
   assert.equal(config.services['measurement-proxy'].ports, undefined);
   assert.equal(config.services.measurements.ports, undefined);

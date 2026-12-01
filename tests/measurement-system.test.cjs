@@ -15,6 +15,28 @@ test('budget exhaustion is missing and does not issue another request',async t=>
 test('profile revision keeps old raw samples but refuses cross-route aggregation',async t=>{const{measurements,advance}=stores(t),s=await server(t,(_q,r)=>r.end('data'));const p={...profile(),endpoint:s.url+'/bytes'};measurements.configure(p);measurements.setEnabled(true);await createMeasurementWorker({store:measurements}).runOne();advance();measurements.configure({...p,routeId:'different'});assert.equal(measurements.observations().length,1);assert.equal(summarize(measurements,p.id).observedSamples,0);assert.equal(measurements.db.prepare('SELECT COUNT(*) n FROM measurement_profile_revisions').get().n,2);});
 async function proxyFixture(t){let hits=0;const target=await server(t,(q,r)=>{if(q.url==='/egress')return r.end(JSON.stringify({ip:'198.51.100.17'}));r.end(Buffer.alloc(2048));});const proxy=await server(t,(q,r)=>{hits++;const dest=new URL(q.url);if(dest.origin!==target.url){r.statusCode=403;return r.end();}const forward=http.get(dest,result=>{r.writeHead(result.statusCode);result.pipe(r);});forward.on('error',()=>{r.statusCode=502;r.end();});});const p={...profile(),endpoint:undefined,proxyUrl:proxy.url+'/',targetUrl:target.url+'/download',egressUrl:target.url+'/egress',allowedTargetOrigins:[target.url],routeId:'fixture-route',expectedEgressIp:'198.51.100.17',timeoutMs:1000};return{p,hits:()=>hits};}
 test('real local HTTP proxy path verifies egress then transfers; no direct fallback',async t=>{const{p,hits}=await proxyFixture(t);const r=await observeProxyRoute(p);assert.equal(r.status,'ok');assert.equal(r.bytesRead,2048);assert.equal(r.routeVerified,true);assert.equal(r.egressVerified,true);assert.equal(r.measurementVerified,false);assert.equal(hits(),2);assert.ok(r.downloadMbps>0);assert.ok(!JSON.stringify(r).includes('http:'));});
+test('proxy transfer distinguishes a complete response at the cap from a response over it',async t=>{
+ const maxBytes=2048;
+ const proxy=await server(t,(req,res)=>{
+  const {pathname}=new URL(req.url);
+  if(pathname==='/egress')return res.end(JSON.stringify({ip:'198.51.100.17'}));
+  res.write(Buffer.alloc(maxBytes));
+  setImmediate(()=>res.end(pathname==='/over'?'x':undefined));
+ });
+ const p={...profile(),proxyUrl:proxy.url,egressUrl:proxy.url+'/egress',allowedTargetOrigins:[proxy.url],routeId:'fixture-route',expectedEgressIp:'198.51.100.17',maxBytes};
+ const exact=await observeProxyRoute({...p,targetUrl:proxy.url+'/exact'});
+ assert.equal(exact.status,'ok');
+ assert.equal(exact.bodyComplete,true);
+ assert.equal(exact.bytesRead,maxBytes);
+ assert.ok(exact.downloadMbps>0);
+ const over=await observeProxyRoute({...p,targetUrl:proxy.url+'/over'});
+ assert.equal(over.status,'byte_limit');
+ assert.equal(over.reason,'traffic_budget_reached');
+ assert.equal(over.bodyComplete,false);
+ assert.equal(over.bytesRead,maxBytes);
+ assert.equal(over.downloadMbps,null);
+});
+
 test('wrong egress stops before download; unreachable proxy never accesses target',async t=>{const{p,hits}=await proxyFixture(t);assert.equal((await observeProxyRoute({...p,expectedEgressIp:'198.51.100.99'})).status,'route_unverified');assert.equal(hits(),1);assert.equal((await observeProxyRoute({...p,proxyUrl:'http://127.0.0.1:1/'})).status,'route_unverified');assert.equal(hits(),1);});
 test('production adapter refuses missing config, non-approved origin and secret failures',async()=>{assert.equal((await observeProxyRoute({...profile(),synthetic:false,intervalMs:3600000})).status,'not_configured');});
 test('synthetic measurements never render in existing measured contract',()=>{const core=require('../lib/core-info.cjs').makeCoreInfo({id:'TEST',coreSupplement:{speed:{measurements:[{synthetic:true,testedAt:'2026-01-01T00:00:00Z',sampleCount:3,downloadMbps:100,network:'fixture',methodology:'HTTP',sourceIds:['test']}]}}},{asOf:'2026-02-01T00:00:00Z'});assert.equal(core.speed.measured.observations.length,0);});

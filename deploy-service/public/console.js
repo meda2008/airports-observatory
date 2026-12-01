@@ -4,9 +4,12 @@ const el = (tag, text, cls) => { const n = document.createElement(tag); if (text
 const list = v => Array.isArray(v) ? v : [];
 const show = v => v == null || v === '' ? '未知' : typeof v === 'object' ? JSON.stringify(v) : String(v);
 const copy = v => JSON.parse(JSON.stringify(v));
-let adminToken = '', session = 0, loading = false, collectors = [], selectedId = '', draft = null, dirty = false, editorBusy = false;
+let authenticated = false, authBusy = true, logoutPending = false, session = 0, reviewerName = '';
+let loading = false, collectors = [], selectedId = '', draft = null, dirty = false, editorBusy = false, discardAction = null;
 const endpointErrors = new Map(), proposalDetails = new Map(), renderSignatures = new Map(), rowLists = new WeakMap(), rawPayloadText = new WeakMap();
-let jobPage = 1;
+let jobPage = 1, pollCount = 0, candidatePage = 1, candidateBusy = false, candidateHasMore = false;
+let reviewBatchBusy = false, pendingProposals = [];
+const candidatePageSize = 50;
 const historyPages = {proposals: {page: 1}, checkpoints: {page: 1}};
 const maxJobPage = 99999;
 function renderWhenChanged(key, value, render) {
@@ -44,21 +47,29 @@ async function parseJsonResponse(response) {
   }
   throw new Error(`服务未返回有效 JSON（HTTP ${response.status}）`);
 }
-async function api(url, body, options = {}) {
-  if (!adminToken) throw new Error('请先连接控制台');
-  const epoch = session, token = adminToken, headers = { Accept: 'application/json', Authorization: 'Bearer ' + token };
+function request(url, body, options) {
+  const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(url, { cache: 'no-store', method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), ...options });
-  if (epoch !== session || token !== adminToken) throw new Error('会话已变更，请重新操作');
-  const d = await parseJsonResponse(response);
-  if (epoch !== session || token !== adminToken) throw new Error('会话已变更，请重新操作');
-  if (!response.ok) {
-    const rawError = typeof d?.error === 'string' ? d.error : '';
-    if (response.status === 401 || response.status === 403) {
-      throw new Error(`需要有效管理员令牌或权限不足（HTTP ${response.status}${rawError ? ' · ' + rawError : ''}）`);
-    }
-    throw new Error(rawError || `请求失败（${response.status}）`);
+  return fetch(url, { ...options, credentials: 'same-origin', redirect: 'error', cache: 'no-store', method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+function requestError(response, data) {
+  const error = typeof data?.error === 'string' ? data.error : '';
+  return new Error(response.status === 401 || response.status === 403
+    ? `需要管理员认证或权限不足（HTTP ${response.status}${error ? ' · ' + error : ''}）`
+    : error || `请求失败（${response.status}）`);
+}
+async function api(url, body, options) {
+  if (!authenticated) throw new Error('请先登录控制台');
+  const epoch = session;
+  const response = await request(url, body, options);
+  if (epoch !== session) throw new Error('会话已变更，请重新操作');
+  if (response.status === 401) {
+    clearSession('登录会话已失效，管理资料已清除。请重新登录。', { alert: true, focus: true });
+    throw requestError(response);
   }
+  const d = await parseJsonResponse(response);
+  if (epoch !== session) throw new Error('会话已变更，请重新操作');
+  if (!response.ok) throw requestError(response, d);
   return d;
 }
 function raw(value, label = '完整记录') { const d = el('details'); d.append(el('summary', label), el('pre', JSON.stringify(value, null, 2))); return d; }
@@ -97,17 +108,67 @@ async function reparseRun(run) {
   const box = $('#reparse-results'); box.hidden = false;
   box.replaceChildren(el('h3', '保留原文重解析结果'), el('p', `${show(run.siteId)} · 原运行 ${show(runId)} · ${outcomeLabel(d.status)}`), el('p', '仅复用已保留的有效正文，未重新访问网站，也不刷新原采集时间。此结果不能作为一次新的实站观察。原访问断点状态独立保留，重解析不表示 CF / 验证码已经解决。', 'subtle'), facts({ evidenceIds: d.evidenceIds, proposalId: d.proposalId, basis: basisLabel(dataBasis(d.run) || 'retained_reparse') }, [['basis', '资料依据'], ['evidenceIds', '复用证据'], ['proposalId', '提案']]), raw(d, '重解析完整回执'));
 }
-function actor() { const value = $('#reviewer').value.trim(); if (!value) { $('#reviewer').focus(); throw new Error('请填写操作人 / 复核人'); } return value; }
+function actor() { if (!reviewerName) throw new Error('请先登录并填写操作人 / 复核人'); return reviewerName; }
 function action(label, handler, secondary = true) { const b = el('button', label, secondary ? 'button-secondary' : ''); b.type = 'button'; b.addEventListener('click', async () => { b.disabled = true; const epoch = session; try { await handler(); } catch (e) { if (epoch === session) fail(`${label}失败：${e.message}`); } finally { if (epoch === session && b.isConnected) b.disabled = false; } }); return b; }
-async function mutate(url, body, message) { const epoch = session, d = await api(url, { ...body, actor: actor() }); if (epoch !== session) return; record(message); $('#admin-status').textContent = message; await load(false); return d; }
+async function mutate(url, body, message) { const epoch = session, d = await api(url, { ...body, actor: actor() }); if (epoch !== session) return; record(message); $('#admin-status').textContent = message; await load(false); return epoch === session ? d : undefined; }
 function renderService(d) { const u = d || {}; $('#update-service').replaceChildren(facts(u, [['collectionEnabled', '允许采集'], ['status', '服务状态'], ['queued', '已排队'], ['pendingReview', '待复核'], ['blocked', '受阻'], ['lastHeartbeat', '采集服务心跳']]), el('h3', '资料发布进程'), facts(u.publisher, [['status', '进程状态'], ['lastHeartbeat', '最近心跳']])); }
 function renderDatabase(db) { const box = $('#database'); box.replaceChildren(facts(db, [['snapshotId', '当前快照'], ['importedAt', '导入时间']])); if (!list(db?.tables).length) { box.append(el('p', '没有返回数据表统计。', 'subtle')); return; } const table = el('table', null, 'data-table'), head = el('thead'), row = el('tr'), body = el('tbody'); row.append(el('th', '数据表'), el('th', '记录数')); head.append(row); for (const t of db.tables) { const tr = el('tr'); tr.append(el('td', show(t.name)), el('td', show(t.count))); body.append(tr); } table.append(head, body); box.append(table); }
 function renderControl(control, runtime) {
   const box = $('#collection-summary'); box.replaceChildren();
   for (const [key, label, description] of [['engineEnabled', '采集总开关', '允许执行端领取已排队任务'], ['weeklyEnabled', '每周更新', '按站点配置安排到期更新']]) { const c = el('article', null, 'control-card'); c.append(el('span', label, 'subtle'), el('strong', control?.[key] === true ? '已开启' : control?.[key] === false ? '已关闭' : '未知'), el('p', description, 'subtle')); const b = action(control?.[key] === true ? '关闭' + label : '开启' + label, () => mutate('/api/admin/collection/control', { [key]: !control[key] }, label + '已保存')); b.disabled = typeof control?.[key] !== 'boolean'; c.append(b); box.append(c); }
-  const r = el('article', null, 'control-card runtime-card'); r.append(el('span', control?.executionMode==='standalone'?'独立后台采集服务':'内置浏览器执行端', 'subtle'), el('strong', runtime?.connected === true ? '已连接' : runtime?.connected === false ? '未连接' : '未知'), facts({ ...runtime, executionMode: control?.executionMode }, [['executionMode', '执行模式'], ['runnerName', '执行端'], ['lastHeartbeat', '最近心跳']]), el('p', runtime?.connected === true ? '连接状态以心跳为准；具体进度请查看任务记录。' : '没有已确认在线的执行端；排队任务不会自行完成浏览器访问。', 'subtle')); r.append(action(control?.executionMode==='standalone'?'切换为内置浏览器执行':'切换为独立后台采集',()=>mutate('/api/admin/collection/control',{executionMode:control?.executionMode==='standalone'?'iab_bridge':'standalone'},'执行模式已保存')));box.append(r);
+  const mode = control?.executionMode;
+  const modeLabel = mode === 'standalone' ? '独立后台采集服务' : mode === 'iab_bridge' ? '内置浏览器执行端' : '执行模式未知';
+  const mismatch = runtime?.status === 'mode_mismatch' || (mode && runtime?.executionMode && runtime.executionMode !== mode);
+  const paused = control?.engineEnabled === false || runtime?.status === 'paused';
+  const online = runtime?.connected === true && !mismatch && !paused;
+  const status = paused ? '已暂停' : mismatch ? '执行端模式不匹配' : online ? '已连接' : runtime?.connected === false ? '未连接' : '执行端状态未知';
+  const sites = list(runtime?.siteIds).filter(id => typeof id === 'string' && id);
+  if (typeof runtime?.siteId === 'string' && runtime.siteId && !sites.includes(runtime.siteId)) sites.push(runtime.siteId);
+  const scope = sites.length ? '仅限 ' + sites.join('、') : runtime?.siteId === null ? '未限制站点' : '范围未知';
+  const note = paused ? '当前不领取新的采集任务；已排队不等于正在执行。' : mismatch ? '在线执行端与所选模式不符，不会领取该模式的任务。' : online ? '在执行端支持的范围内按租约领取任务；具体进度请查看任务记录。' : '没有已确认在线的执行端；排队任务不会自行完成浏览器访问。';
+  const r = el('article', null, 'control-card runtime-card');
+  r.append(el('span', modeLabel, 'subtle'), el('strong', status), facts({ ...runtime, executionMode: mode, scope }, [['executionMode', '执行模式'], ['runnerName', '执行端'], ['lastHeartbeat', '最近心跳'], ['scope', '执行端站点范围']]), el('p', note, 'subtle'));
+  if (sites.length) r.append(el('p', '范围外的任务仍需相应执行端领取；当前执行端不会消费整个队列。', 'pending-note'));
+  if (mode === 'standalone' || mode === 'iab_bridge') {
+    const standalone = mode === 'standalone';
+    r.append(action(standalone ? '切换为内置浏览器执行' : '切换为独立后台采集', () => mutate('/api/admin/collection/control', { executionMode: standalone ? 'iab_bridge' : 'standalone' }, '执行模式已保存')));
+  }
+  box.append(r);
 }
-function renderCollectorList() { const box = $('#collector-list'); box.replaceChildren(); $('#collector-count').textContent = `${collectors.length} 个站点`; if (!collectors.length) box.append(el('p', '没有匹配的站点。', 'subtle')); for (const c of collectors) { const b = action('', () => { if (editorBusy) return; if (dirty) { fail('当前配置有未保存草稿，请先保存或还原，再切换站点。'); return; } selectCollector(c); }); b.className = 'collector-item' + (c.siteId === selectedId ? ' selected' : ''); b.setAttribute('aria-pressed', String(c.siteId === selectedId)); b.append(el('strong', c.name || c.siteId), el('span', `${c.siteId} · v${show(c.revision)} · ${(c.enabled ?? c.config?.enabled) === true ? '启用' : (c.enabled ?? c.config?.enabled) === false ? '停用' : '状态未知'}`), el('small', '下次调度：' + show(c.nextRunAt))); box.append(b); } }
+function renderCollectorList() {
+  const box = $('#collector-list'); box.replaceChildren();
+  $('#collector-count').textContent = `${collectors.length} 个站点`;
+  if (!collectors.length) box.append(el('p', '没有匹配的站点。', 'subtle'));
+  for (const c of collectors) {
+    const b = el('button', null, 'collector-item' + (c.siteId === selectedId ? ' selected' : ''));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(c.siteId === selectedId));
+    b.addEventListener('click', () => {
+      if (editorBusy || c.siteId === selectedId) return;
+      confirmDiscard(() => {
+        const latest = collectors.find(v => v.siteId === c.siteId);
+        if (latest) selectCollector(latest);
+        else fail('当前列表没有此站点，配置草稿仍保留。');
+      });
+    });
+    b.append(el('strong', c.name || c.siteId), el('span', `${c.siteId} · v${show(c.revision)} · ${(c.enabled ?? c.config?.enabled) === true ? '启用' : (c.enabled ?? c.config?.enabled) === false ? '停用' : '状态未知'}`), el('small', '下次调度：' + show(c.nextRunAt)));
+    box.append(b);
+  }
+}
+function confirmDiscard(proceed) {
+  if (!dirty) return proceed();
+  const dialog = $('#discard-draft');
+  if (dialog.open) return;
+  discardAction = proceed;
+  dialog.showModal();
+}
+$('#discard-draft').addEventListener('close', e => {
+  const dialog = e.target, proceed = discardAction;
+  discardAction = null;
+  const discard = dialog.returnValue === 'discard';
+  dialog.returnValue = '';
+  if (discard && authenticated) return proceed?.();
+});
 function setDirty(value) { dirty = value; $('#draft-status').textContent = value ? '有未保存草稿' : '已载入版本'; $('#draft-status').className = 'status-chip' + (value ? ' pending' : ''); }
 function selectCollector(c) {
   selectedId = c.siteId; draft = copy(c); setDirty(false); $('#collector-empty').hidden = true; $('#collector-detail').hidden = false; $('#collector-name').textContent = c.name || c.siteId;
@@ -138,7 +199,27 @@ function renderSelectedStatus(c) {
   }
 }
 function editorConfig() { const advanced = JSON.parse($('#config-advanced').value); if (!advanced || Array.isArray(advanced) || typeof advanced !== 'object') throw new Error('高级配置必须是 JSON 对象'); const maxPages = Number($('#config-pages').value), interval = Number($('#config-interval').value) * 86400000; if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 1000 || !Number.isFinite(interval) || interval <= 0) throw new Error('请检查页数和更新间隔'); const url = new URL($('#config-entry').value); if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('入口须为不含账号密码的 HTTP(S) URL'); return { ...advanced, entryUrl: url.href, maxPages, refreshIntervalMs: Math.round(interval), fields: $('#config-fields').value.split(/[,，]/).map(v => v.trim()).filter(Boolean) }; }
-async function saveConfig(config, message) { if (!draft || editorBusy) return; editorBusy = true; const epoch = session, siteId = selectedId; setEditorBusy(true); try { const d = await api('/api/admin/collectors/' + encodeURIComponent(siteId) + '/config', { config, expectedRevision: draft.revision, actor: actor() }); if (epoch !== session) return; record(message); setDirty(false); const updated = d.item || d.collector || d.profile || d; if (updated.config && updated.revision != null) { updated.siteId = updated.siteId || siteId; selectCollector(updated); } await load(false); if (!updated.config) { const latest = collectors.find(c => c.siteId === siteId); if (latest && latest.revision !== draft.revision) selectCollector(latest); } $('#admin-status').textContent = message; } catch (e) { if (epoch === session) fail('配置未保存：' + e.message); } finally { if (epoch === session) { editorBusy = false; setEditorBusy(false); } } }
+async function saveConfig(config, message) {
+  if (!draft || editorBusy) return;
+  editorBusy = true;
+  const epoch = session, siteId = selectedId;
+  setEditorBusy(true);
+  try {
+    const d = await api('/api/admin/collectors/' + encodeURIComponent(siteId) + '/config', { config, expectedRevision: draft.revision, actor: actor() });
+    if (epoch !== session) return;
+    record(message); setDirty(false);
+    const updated = d.item || d.collector || d.profile || d;
+    if (updated.config && updated.revision != null) selectCollector({ ...updated, siteId: updated.siteId || siteId });
+    await load(false);
+    if (epoch !== session) return;
+    if (!updated.config) {
+      const latest = collectors.find(c => c.siteId === siteId);
+      if (latest && latest.revision !== draft.revision) selectCollector(latest);
+    }
+    $('#admin-status').textContent = message;
+  } catch (e) { if (epoch === session) fail('配置未保存：' + e.message); }
+  finally { if (epoch === session) { editorBusy = false; setEditorBusy(false); } }
+}
 function setEditorBusy(busy) { for (const n of $('#collector-config').querySelectorAll('input,textarea,button')) n.disabled = busy; }
 function jobCard(i) {
   const row = el('article', null, 'job-card'), id = i.jobId || i.id, status = String(i.status || '').toLowerCase();
@@ -260,7 +341,8 @@ function proposalCard(p) {
     proposalDetails.set(id, detail);
     detailBox.replaceChildren(diffTable(detail));
     evidence.replaceChildren(evidenceControls(detail.evidenceIds || p.evidenceIds));
-    for (const b of actions.querySelectorAll('button')) b.disabled = false;
+    for (const b of actions.querySelectorAll('button')) b.disabled = detail.status !== 'pending' || detail.expectedRevision !== p.expectedRevision;
+    updateReviewBatchButton();
     record('读取提案差异 ' + id);
   });
   card.append(detailsButton, detailBox, evidence);
@@ -275,6 +357,7 @@ function proposalCard(p) {
         try {
           const result = await api('/api/admin/review', { id, approved, expectedRevision: detail.expectedRevision ?? p.expectedRevision, reviewer });
           proposalDetails.delete(id);
+          updateReviewBatchButton();
           const publication = result.publication?.status;
           const message = !approved ? '已拒绝提案 ' + id : publication === 'sync_failed' ? '复核已保存但未发布：请在“资料与发布”重试同步。' : publication === 'published' ? '复核已保存，资料已发布。' : publication === 'unchanged' ? '复核已保存，展示投影无需变更。' : '复核已保存；发布状态未确认，请核对发布服务。';
           record(message, publication === 'sync_failed');
@@ -284,7 +367,7 @@ function proposalCard(p) {
           $('#admin-status').textContent = message;
         } finally { for (const c of actions.querySelectorAll('button')) c.disabled = false; }
       }, !approved);
-      b.disabled = !detail;
+      b.disabled = !detail || detail.status !== 'pending';
       if (!approved) b.classList.add('reject');
       actions.append(b);
     }
@@ -297,7 +380,7 @@ function renderRuntime(control, runtime) {
   renderWhenChanged('control', [control, runtime], () => renderControl(control, runtime));
 }
 async function load(announce = true, full = true, page = jobPage, historyTarget) {
-  if (!adminToken) return;
+  if (!authenticated) return;
   if (loading) { if (full) load.pending = true; return; }
   loading = true;
   if (full) { updateJobPager(); updateHistoryPagers(); }
@@ -324,8 +407,10 @@ async function load(announce = true, full = true, page = jobPage, historyTarget)
         renderWhenChanged('proposals', list(d.items || d), items => {
           const activeIds = new Set(items.map(p => p.id || p.proposalId));
           for (const id of proposalDetails.keys()) if (!activeIds.has(id)) proposalDetails.delete(id);
+          pendingProposals = items.filter(p => p.status === 'pending');
           $('#proposals').replaceChildren(...(items.length ? items.map(proposalCard) : [el('p', '暂无提案。', 'subtle')]));
           $('#proposal-count').textContent = '本页 ' + items.length + ' 条记录';
+          updateReviewBatchButton();
         });
       }],
       ['/api/admin/collectors?q=' + encodeURIComponent(query), d => {
@@ -358,12 +443,12 @@ async function load(announce = true, full = true, page = jobPage, historyTarget)
       try {
         const options = {signal: globalThis.AbortSignal?.timeout?.(10000), ...(announce ? {} : {priority: 'low'})};
         const value = await api(path, undefined, options);
-        if (epoch !== session || !adminToken) return;
+        if (epoch !== session || !authenticated) return;
         render(value);
         endpointErrors.delete(key);
         $('#workspace').hidden = false;
       } catch (error) {
-        if (epoch !== session || !adminToken) return;
+        if (epoch !== session || !authenticated) return;
         const message = error.name === 'TimeoutError' ? '请求超时，稍后可刷新' : error.message;
         if (endpointErrors.get(key) !== message) record(key + '：' + message, true);
         endpointErrors.set(key, message);
@@ -380,9 +465,94 @@ async function load(announce = true, full = true, page = jobPage, historyTarget)
     }
   }
 }
-$('#auth-form').addEventListener('submit', async e => { e.preventDefault(); const token = $('#token').value; if (adminToken) disconnect(false); session++; adminToken = token; $('#token').value = ''; $('#disconnect').disabled = false; await load(); });
-function disconnect(log = true) { adminToken = ''; session++; loading = false; collectors = []; selectedId = ''; draft = null; dirty = false; editorBusy = false; endpointErrors.clear(); proposalDetails.clear(); renderSignatures.clear(); delete load.collection; delete load.control; delete load.jobs; delete load.pending; jobPage = 1; for (const name of Object.keys(historyPages)) historyPages[name] = {page: 1}; updateHistoryPagers(); rowLists.delete($('#jobs')); rowLists.delete($('#checkpoints')); updateJobPager(); $('#token').value = ''; $('#disconnect').disabled = true; $('#sync').disabled = false; $('#validate-all').disabled = false; $('#batch-results').hidden = true; $('#reparse-results').hidden = true; const referralButton = $('#referral').querySelector('button'); if (referralButton) referralButton.disabled = false; $('#workspace').hidden = true; $('#collector-detail').hidden = true; $('#collector-empty').hidden = false; $('#collector-config').reset(); for (const id of ['config-entry', 'config-pages', 'config-interval', 'config-fields', 'config-advanced']) $('#' + id).value = ''; for (const id of ['collector-name', 'collector-meta', 'validation-meta', 'validation-basis', 'revision-warning', 'draft-status']) $('#' + id).textContent = ''; setEditorBusy(false); for (const id of ['update-service', 'database', 'jobs', 'checkpoints', 'proposals', 'referral-results', 'collector-list', 'collection-summary', 'collection-events', 'validation-matrix', 'batch-results', 'reparse-results']) $('#' + id).replaceChildren(); displayErrors(); $('#admin-status').textContent = '已断开，令牌和管理资料已从页面清除。'; if (log) record('断开控制台并清除令牌'); }
-$('#disconnect').addEventListener('click', () => disconnect());
+function renderAuth() {
+  $('#auth-form').hidden = authenticated || logoutPending;
+  $('#login').disabled = authBusy;
+  $('#auth-session').hidden = !authenticated && !logoutPending;
+  $('#session-reviewer').textContent = authenticated ? `当前操作人 / 复核人：${reviewerName}` : '';
+  $('#disconnect').disabled = authBusy || (!authenticated && !logoutPending);
+  $('#disconnect').textContent = logoutPending ? '重试退出' : '退出并清除会话';
+}
+function clearSession(message, { alert = false, focus = false } = {}) {
+  session++;
+  authenticated = false; reviewerName = ''; authBusy = false; loading = false; pollCount = 0;
+  collectors = []; selectedId = ''; draft = null; dirty = false; editorBusy = false; discardAction = null;
+  const dialog = $('#discard-draft');
+  if (dialog.open) dialog.close();
+  dialog.returnValue = '';
+  endpointErrors.clear(); proposalDetails.clear(); renderSignatures.clear(); pendingProposals = []; reviewBatchBusy = false;
+  delete load.collection; delete load.control; delete load.jobs; delete load.pending;
+  jobPage = 1; candidatePage = 1; candidateBusy = false; candidateHasMore = false;
+  for (const name of Object.keys(historyPages)) historyPages[name] = {page: 1};
+  for (const id of ['jobs', 'checkpoints']) rowLists.delete($('#' + id));
+  for (const id of ['workspace', 'collector-detail', 'revision-warning', 'batch-results', 'reparse-results', 'batch-review-results', 'candidate-pagination']) $('#' + id).hidden = true;
+  $('#collector-empty').hidden = false;
+  for (const id of ['auth-form', 'collector-config', 'collector-search', 'referral']) $('#' + id).reset();
+  for (const id of ['token', 'reviewer', 'site-search', 'config-entry', 'config-pages', 'config-interval', 'config-fields', 'config-advanced']) $('#' + id).value = '';
+  for (const id of ['collector-name', 'collector-meta', 'collector-count', 'proposal-count', 'validation-meta', 'validation-basis', 'revision-warning', 'draft-status', 'toggle-site']) $('#' + id).textContent = '';
+  for (const id of ['update-service', 'database', 'jobs', 'checkpoints', 'proposals', 'referral-results', 'candidate-results', 'collector-list', 'collection-summary', 'collection-events', 'validation-matrix', 'batch-results', 'reparse-results', 'batch-review-results', 'events']) $('#' + id).replaceChildren();
+  for (const detail of $('#workspace').querySelectorAll('details')) detail.open = false;
+  for (const id of ['sync', 'validate-all']) $('#' + id).disabled = false;
+  const referralButton = $('#referral').querySelector('button');
+  if (referralButton) referralButton.disabled = false;
+  setEditorBusy(false); updateJobPager(); updateHistoryPagers(); updateCandidatePager(); updateReviewBatchButton(); renderAuth();
+  if (alert) endpointErrors.set('登录会话', message);
+  displayErrors();
+  $('#admin-status').textContent = alert ? '尚未登录。' : message;
+  if (focus) $('#token').focus();
+}
+async function establishSession(body) {
+  const epoch = session;
+  authBusy = true; renderAuth();
+  try {
+    const response = await request('/api/admin/auth/' + (body ? 'login' : 'session'), body, {signal: globalThis.AbortSignal?.timeout?.(10000)});
+    if (epoch !== session || (!body && response.status === 401)) return;
+    const data = await parseJsonResponse(response);
+    if (epoch !== session) return;
+    if (!response.ok) throw requestError(response, data);
+    if (data.authenticated !== true) {
+      if (body) throw new Error('服务器未确认登录');
+      return;
+    }
+    if (typeof data.reviewer !== 'string' || !data.reviewer.trim()) throw new Error('服务器未返回会话复核人');
+    authenticated = true; reviewerName = data.reviewer;
+    $('#reviewer').value = '';
+    renderAuth();
+    endpointErrors.clear(); displayErrors();
+    $('#workspace').hidden = false;
+    await load();
+  } catch (error) {
+    if (epoch === session) $('#admin-status').textContent = `${body ? '登录' : '检查登录会话'}失败：${error.message}`;
+  } finally {
+    if (epoch === session) { authBusy = false; renderAuth(); }
+  }
+}
+$('#auth-form').addEventListener('submit', e => {
+  e.preventDefault();
+  if (authBusy || authenticated || logoutPending) return;
+  const credentials = { token: $('#token').value, reviewer: $('#reviewer').value.trim() };
+  $('#token').value = '';
+  return establishSession(credentials);
+});
+async function logout() {
+  if (authBusy) return;
+  logoutPending = true;
+  clearSession('退出中，管理资料已从页面清除。');
+  const epoch = session;
+  authBusy = true; renderAuth();
+  try {
+    const response = await request('/api/admin/auth/logout', {}, {keepalive: true, signal: globalThis.AbortSignal?.timeout?.(10000)});
+    if (epoch !== session) return;
+    if (!response.ok && response.status !== 401) throw requestError(response, await parseJsonResponse(response));
+    logoutPending = false;
+    $('#admin-status').textContent = '已退出，管理资料已从页面清除。';
+  } catch (error) {
+    if (epoch === session) $('#admin-status').textContent = `退出尚未确认：${error.message}。本页已清除，请重试退出。`;
+  } finally {
+    if (epoch === session) { authBusy = false; renderAuth(); (logoutPending ? $('#disconnect') : $('#token')).focus(); }
+  }
+}
+$('#disconnect').addEventListener('click', () => confirmDiscard(logout));
 $('#refresh').addEventListener('click', () => load());
 $('#jobs-previous').addEventListener('click', () => load(true, true, jobPage - 1));
 $('#jobs-next').addEventListener('click', () => load(true, true, jobPage + 1));
@@ -399,69 +569,134 @@ $('#validate-all').addEventListener('click', async () => {
 $('#collector-search').addEventListener('submit', e => { e.preventDefault(); load(); });
 $('#collector-config').addEventListener('input', () => setDirty(true));
 $('#collector-config').addEventListener('submit', e => { e.preventDefault(); try { saveConfig(editorConfig(), '采集器配置版本已保存。'); } catch (error) { fail('配置未保存：' + error.message); } });
-$('#reset-config').addEventListener('click', () => { const latest = collectors.find(c => c.siteId === selectedId); if (latest) selectCollector(latest); else fail('当前列表没有此站点，请清空搜索并刷新后还原。'); });
+$('#reset-config').addEventListener('click', () => confirmDiscard(() => { const latest = collectors.find(c => c.siteId === selectedId); if (latest) selectCollector(latest); else fail('当前列表没有此站点，请清空搜索并刷新后还原。'); }));
 $('#toggle-site').addEventListener('click', () => { if (dirty) { fail('请先保存或还原当前配置草稿，再切换站点启停。'); return; } if (draft) saveConfig({ ...draft.config, enabled: !(draft.enabled ?? draft.config?.enabled) }, '站点启停配置已保存。'); });
 $('#validate-site').addEventListener('click', async () => { if (dirty) { fail('请先保存或还原草稿；验证使用已保存的配置版本。'); return; } if (!draft || editorBusy) return; editorBusy = true; setEditorBusy(true); const epoch = session; try { const d = await mutate('/api/admin/collectors/' + encodeURIComponent(selectedId) + '/validate', {}, '单站验证请求已提交，等待执行端领取。'); if (epoch === session && d) $('#admin-status').textContent = `${d.existing ? '已有验证任务' : '验证任务已排队'}：${show(d.jobId)} · ${show(d.status)}`; } catch (e) { if (epoch === session) fail('验证未排队：' + e.message); } finally { if (epoch === session) { editorBusy = false; setEditorBusy(false); } } });
-$('#batch-approve-proposals')?.addEventListener('click', async () => {
-  const b = $('#batch-approve-proposals'), epoch = session;
-  const ready = [...proposalDetails.entries()].map(([id, detail]) => ({id, expectedRevision: detail.expectedRevision})).filter(x => Number.isSafeInteger(x.expectedRevision));
-  if (!ready.length) { fail('请先点击至少一条待复核提案的“查看旧值与新值”核对差异'); return; }
-  b.disabled = true;
+function reviewedItems() {
+  return pendingProposals.flatMap(p => {
+    const id = p.id || p.proposalId, detail = proposalDetails.get(id);
+    return detail?.status === 'pending' && Number.isSafeInteger(detail.expectedRevision) && detail.expectedRevision === p.expectedRevision
+      ? [{id, expectedRevision: detail.expectedRevision}] : [];
+  });
+}
+function updateReviewBatchButton() {
+  $('#batch-approve-proposals').disabled = !authenticated || reviewBatchBusy || !reviewedItems().length;
+}
+function renderReviewBatch(data) {
+  const results = list(data.results), box = $('#batch-review-results');
+  const approved = data.approvedCount ?? 0, rejected = data.rejectedCount ?? 0;
+  const saved = data.successCount ?? results.filter(r => r.ok).length, failed = data.failedCount ?? results.filter(r => !r.ok).length;
+  const publication = data.publication?.status;
+  const summary = `批量复核：已保存 ${saved} 条（批准 ${approved} 条，拒绝 ${rejected} 条），失败 ${failed} 条。`;
+  const publishMessage = publication === 'sync_failed' ? '复核已保存但未发布，请在“资料与发布”重试同步。'
+    : publication === 'published' ? '资料已发布。' : publication === 'unchanged' ? '展示投影无需变更。'
+    : approved > 0 ? '发布状态未确认，请核对发布服务。' : '本次未触发发布。';
+  const heading = el('h3', '批量复核结果'); heading.id = 'batch-review-title';
+  const rows = el('ul');
+  for (const r of results) rows.append(el('li', `提案 ${r.id || '（无编号）'}：${r.ok ? '复核已保存' : '复核失败 · ' + (r.error || '服务未提供原因')}`, r.ok ? '' : 'failed'));
+  box.replaceChildren(heading, el('p', summary), el('p', publishMessage, publication === 'sync_failed' ? 'pending-note' : 'subtle'));
+  if (publication === 'sync_failed' && data.publication.reason) box.append(el('p', data.publication.reason, 'subtle'));
+  if (results.length) box.append(rows);
+  box.hidden = false;
+  const message = summary + publishMessage + (results.length ? '逐条结果见“批量复核结果”。' : '');
+  record(message, failed > 0 || publication === 'sync_failed');
+  if (publication === 'sync_failed') endpointErrors.set('提案发布（批量）', publishMessage);
+  displayErrors();
+  $('#admin-status').textContent = message;
+}
+$('#batch-approve-proposals').addEventListener('click', async () => {
+  const epoch = session, items = reviewedItems();
+  if (!items.length || reviewBatchBusy) return;
+  reviewBatchBusy = true; updateReviewBatchButton();
   try {
-    const reviewer = actor();
-    const d = await api('/api/admin/review/batch', {items: ready, approved: true, reviewer});
+    const d = await api('/api/admin/review/batch', {items, approved: true, reviewer: actor()});
     if (epoch !== session) return;
     for (const r of list(d.results)) if (r.ok) proposalDetails.delete(r.id);
-    const msg = `批量复核完成：成功 ${d.approvedCount || 0} 条，失败 ${d.failedCount || 0} 条`;
-    record(msg, (d.failedCount || 0) > 0);
-    $('#admin-status').textContent = msg;
+    renderReviewBatch(d);
     await load(false);
   } catch (e) { if (epoch === session) fail('批量批准失败：' + e.message); }
+  finally { if (epoch === session) { reviewBatchBusy = false; updateReviewBatchButton(); } }
+});
+$('#sync').addEventListener('click', async () => {
+  const b = $('#sync'), epoch = session; b.disabled = true;
+  try {
+    const d = await api('/api/admin/sync', {});
+    if (epoch !== session) return;
+    if (!['published', 'unchanged'].includes(d.result?.status)) throw new Error(d.result?.reason || '服务未确认发布结果');
+    record('同步现存资料成功' + (d.result.snapshotId ? ' · ' + d.result.snapshotId : ''));
+    for (const key of endpointErrors.keys()) if (key.startsWith('提案发布')) endpointErrors.delete(key);
+    displayErrors();
+    await load(false);
+    if (epoch === session) $('#admin-status').textContent = '现存资料同步已完成。';
+  } catch (e) { if (epoch === session) fail('同步失败：' + e.message); }
   finally { if (epoch === session) b.disabled = false; }
 });
-$('#sync').addEventListener('click', async () => { const b = $('#sync'), epoch = session; b.disabled = true; try { const d = await api('/api/admin/sync', {}); record('同步现存资料成功' + (d.result?.snapshotId ? ' · ' + d.result.snapshotId : '')); for (const key of endpointErrors.keys()) if (key.startsWith('提案发布 ')) endpointErrors.delete(key); await load(false); $('#admin-status').textContent = '现存资料同步已完成。'; } catch (e) { if (epoch === session) fail('同步失败：' + e.message); } finally { if (epoch === session) b.disabled = false; } });
 async function referrals() { const epoch = session; try { const d = await api('/api/admin/referrals'); const nodes = []; if (d.coverage) { nodes.push(facts(d.coverage, [['totalSites', '启用站点数'], ['boundCount', '已绑定推荐链接'], ['missingCount', '尚未绑定'], ['originMismatchCount', '域名失配告警']])); if (list(d.coverage.mismatchedSites).length) nodes.push(raw(d.coverage.mismatchedSites, '域名失配站点清单')); if (list(d.coverage.missingSites).length) nodes.push(raw(d.coverage.missingSites, '未绑定推荐链接站点')); } nodes.push(raw(d.items ?? d, '已核验推荐链接完整记录')); $('#referral-results').replaceChildren(...nodes); record('读取已核验推荐链接'); } catch (e) { if (epoch === session) fail('读取推荐链接失败：' + e.message); } }
-async function loadCandidates() {
-  const epoch = session;
-  try {
-    const d = await api('/api/admin/candidates?status=pending');
-    if (epoch !== session) return;
-    const box = $('#candidate-results');
-    const items = list(d.items);
-    const nodes = [];
-    if (d.counts) nodes.push(facts(d.counts, [['pending', '待审核'], ['approved', '已转正收录'], ['rejected', '已忽略']]));
-    if (!items.length) nodes.push(el('p', '当前没有待审核的新机场候选。', 'subtle'));
-    for (const c of items) {
-      const row = el('article', null, 'job-card');
-      row.append(el('strong', `${show(c.name)} · ${show(c.hostname)}`), el('p', `来源 ${show(c.source)} · 提交 ${show(c.submittedAt)}${c.note ? ' · ' + c.note : ''}`, 'subtle'), safeLink(c.url, c.url));
-      const btns = el('div', null, 'row-actions');
-      btns.append(
-        action('转正收录', async () => {
-          const out = await api('/api/admin/candidates/review', {id: c.id, decision: 'approve', reviewer: actor()});
-          record(`已转正收录 ${c.name} -> ${out.site?.id || out.candidate?.assignedSiteId || ''}`);
-          await loadCandidates();
-        }, false),
-        action('忽略拒绝', async () => {
-          await api('/api/admin/candidates/review', {id: c.id, decision: 'reject', reviewer: actor()});
-          record(`已忽略候选 ${c.name}`);
-          await loadCandidates();
-        })
-      );
-      row.append(btns);
-      nodes.push(row);
-    }
-    box.replaceChildren(...nodes);
-    record('读取新机场候选池');
-  } catch (e) { if (epoch === session) fail('读取候选池失败：' + e.message); }
+function updateCandidatePager() {
+  const text = `第 ${candidatePage} 页`, label = $('#candidates-page');
+  if (label.textContent !== text) label.textContent = text;
+  $('#candidate-list-btn').disabled = candidateBusy;
+  $('#candidates-previous').disabled = candidateBusy || candidatePage <= 1;
+  $('#candidates-next').disabled = candidateBusy || !candidateHasMore || candidatePage >= maxJobPage;
+  for (const button of $('#candidate-results').querySelectorAll('button')) button.disabled = candidateBusy;
 }
-$('#candidate-list-btn')?.addEventListener('click', loadCandidates);
+async function readCandidatePage(page, epoch) {
+  const d = await api('/api/admin/candidates?status=pending&page=' + page);
+  if (epoch !== session) return;
+  const items = list(d.items), total = d.counts?.pending, effectivePage = d.page ?? page;
+  if (!items.length && effectivePage > 1) {
+    const lastPage = Number.isSafeInteger(total) ? Math.max(1, Math.ceil(total / candidatePageSize)) : effectivePage - 1;
+    return readCandidatePage(Math.min(effectivePage - 1, lastPage), epoch);
+  }
+  candidatePage = effectivePage;
+  candidateHasMore = d.hasMore ?? (Number.isSafeInteger(total) ? effectivePage * candidatePageSize < total : items.length === candidatePageSize);
+  const nodes = [];
+  if (d.counts) nodes.push(facts(d.counts, [['pending', '待审核'], ['approved', '已转正收录'], ['rejected', '已忽略']]));
+  if (!items.length) nodes.push(el('p', '当前没有待审核的新机场候选。', 'subtle'));
+  for (const c of items) {
+    const row = el('article', null, 'job-card');
+    row.append(el('strong', `${show(c.name)} · ${show(c.hostname)}`), el('p', `来源 ${show(c.source)} · 提交 ${show(c.submittedAt)}${c.note ? ' · ' + c.note : ''}`, 'subtle'), safeLink(c.url, c.url));
+    const btns = el('div', null, 'row-actions');
+    for (const [decision, label] of [['approve', '转正收录'], ['reject', '忽略拒绝']]) {
+      const button = el('button', label, decision === 'reject' ? 'button-secondary' : '');
+      button.type = 'button';
+      button.addEventListener('click', () => withCandidateRequest(async currentEpoch => {
+        const out = await api('/api/admin/candidates/review', {id: c.id, decision, reviewer: actor()});
+        if (currentEpoch !== session) return;
+        const queued = out.validation?.status === 'queued' ? '；验证已排队，尚未执行' : '';
+        const message = decision === 'approve' ? `已转正收录 ${c.name} → ${show(out.site?.id || out.candidate?.assignedSiteId)}${queued}` : `已忽略候选 ${c.name}`;
+        record(message); $('#admin-status').textContent = message;
+        try { await readCandidatePage(candidatePage, currentEpoch); }
+        catch (error) { if (currentEpoch === session) fail(`${message}；候选列表刷新失败：${error.message}`); }
+      }, label));
+      btns.append(button);
+    }
+    row.append(btns); nodes.push(row);
+  }
+  $('#candidate-results').replaceChildren(...nodes);
+  $('#candidate-pagination').hidden = false;
+}
+async function withCandidateRequest(work, label) {
+  if (!authenticated || candidateBusy) return;
+  const epoch = session;
+  candidateBusy = true; updateCandidatePager();
+  try { await work(epoch); }
+  catch (e) { if (epoch === session) fail(label + '失败：' + e.message); }
+  finally { if (epoch === session) { candidateBusy = false; updateCandidatePager(); } }
+}
+function loadCandidates(page) { return withCandidateRequest(epoch => readCandidatePage(page, epoch), '读取候选池'); }
+$('#candidate-list-btn').addEventListener('click', () => loadCandidates(1));
+$('#candidates-previous').addEventListener('click', () => loadCandidates(candidatePage - 1));
+$('#candidates-next').addEventListener('click', () => loadCandidates(candidatePage + 1));
 $('#referral-list').addEventListener('click', referrals);
 $('#referral').addEventListener('submit', async e => { e.preventDefault(); const b = e.target.querySelector('button'), epoch = session; b.disabled = true; try { await api('/api/admin/referrals', Object.fromEntries(new FormData(e.target))); record('推荐链接已通过服务端核验并保存'); $('#admin-status').textContent = '推荐链接已保存。'; await referrals(); } catch (error) { if (epoch === session) fail('推荐链接未保存：' + error.message); } finally { if (epoch === session) b.disabled = false; } });
-let pollCount = 0;
 setInterval(() => {
-  if (adminToken && !document.hidden && !loading) return load(false, ++pollCount % 4 === 0);
+  if (authenticated && !document.hidden && !loading) return load(false, ++pollCount % 4 === 0);
 }, 15000);
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('pagehide', e => { if (e.persisted) clearSession('尚未登录。'); });
+window.addEventListener('pageshow', e => { if (e.persisted && !logoutPending) void establishSession(); });
+const initialSession = establishSession();
 
 (function initConsoleTheme() {
   const docEl = document.documentElement;

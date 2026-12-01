@@ -41,15 +41,27 @@
             </div>
             <div class="plan-filter">
               <label class="plan-query"><span>服务商或套餐</span><input name="q" type="search" placeholder="输入名称或编号（按 / 快速聚焦）" maxlength="200"></label>
-              <label><span>月均预算</span><input name="maxMonthly" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="不限"></label>
+              <div class="filter-field">
+                <label for="monthly-budget">月均预算</label>
+                <small id="monthly-budget-hint" class="filter-hint">正数，最多两位小数（如 20.5）；可留空</small>
+                <input id="monthly-budget" name="maxMonthly" inputmode="decimal" pattern="(?!0+(?:\.0{1,2})?$)[0-9]+(?:\.[0-9]{1,2})?" aria-describedby="monthly-budget-hint">
+              </div>
               <label><span>币种</span>
                 <select name="currency">
                   <option value="CNY">人民币</option><option value="USD">美元</option><option value="EUR">欧元</option>
                   <option value="HKD">港币</option><option value="JPY">日元</option><option value="GBP">英镑</option><option value="TWD">新台币</option>
                 </select>
               </label>
-              <label><span>最低月流量 (GB)</span><input name="minQuotaGB" type="number" min="1" step="1" inputmode="numeric" placeholder="如 100"></label>
-              <label><span>支付方式</span><input name="payment" placeholder="如 支付宝 / USDT" maxlength="80"></label>
+              <div class="filter-field">
+                <label for="monthly-quota">最低月流量 (GB)</label>
+                <small id="monthly-quota-hint" class="filter-hint">大于 0、不超过 100000；最多两位小数</small>
+                <input id="monthly-quota" name="minQuotaGB" inputmode="decimal" pattern="(?!0+(?:\.0{1,2})?$)[0-9]+(?:\.[0-9]{1,2})?" aria-describedby="monthly-quota-hint">
+              </div>
+              <div class="filter-field">
+                <label for="plan-payment">支付方式</label>
+                <small id="plan-payment-hint" class="filter-hint">用斜线、逗号、顿号或分号分隔；须全部有记录</small>
+                <input id="plan-payment" name="payment" placeholder="如 支付宝 / USDT" maxlength="80" aria-describedby="plan-payment-hint">
+              </div>
               <label class="plan-monthly"><input type="checkbox" name="monthlyOnly" value="1">仅看月付</label>
               <button class="plan-submit" type="submit">查找套餐</button>
             </div>
@@ -105,7 +117,7 @@
       <div class="section-heading">
         <div>
           <p id="stat-primary" class="muted"></p>
-          <h1 class="catalog-heading-title">机场列表</h1>
+          <h1 id="catalog-title" class="catalog-heading-title" tabindex="-1">机场列表</h1>
         </div>
         <p id="catalog-meta" class="muted" role="status"></p>
       </div>
@@ -123,10 +135,11 @@
             <option value="other">补充记录</option>
           </select>
         </label>
-        <label>
-          <span>支付方式</span>
-          <input name="payment" placeholder="例如：支付宝" maxlength="80">
-        </label>
+        <div class="filter-field">
+          <label for="catalog-payment">支付方式</label>
+          <small id="catalog-payment-hint" class="filter-hint">用斜线、逗号、顿号或分号分隔；须全部有记录</small>
+          <input id="catalog-payment" name="payment" placeholder="如 支付宝 / USDT" maxlength="80" aria-describedby="catalog-payment-hint">
+        </div>
         <label>
           <span>报价资料</span>
           <select name="price">

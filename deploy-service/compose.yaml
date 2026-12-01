@@ -1,3 +1,4 @@
+# Legacy single-host topology. Do not merge with compose.three-services.yaml.
 x-local-logging: &local-logging
   driver: local
   options:
@@ -82,6 +83,9 @@ services:
     environment:
       STORE_FILE: /data/collector.sqlite
       STANDALONE_CONCURRENCY: 2
+      # /app is read-only to the runtime user. Keep these private and persistent.
+      STANDALONE_OUTPUT_DIR: /data/standalone-receipts
+      STANDALONE_SESSION_DIR: /data/standalone-sessions
     volumes:
       - observatory-data:/data
     depends_on:
