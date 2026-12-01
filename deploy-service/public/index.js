@@ -59,11 +59,11 @@ function safeUrl(value) {
   }
 }
 
-function outLink(url, label, sponsored) {
+function outLink(url, label, sponsored, siteId) {
   const a = el('a', label);
   const valid = safeUrl(url);
   if (!valid) return el('span', '暂无入口', 'muted button-disabled');
-  a.href = valid;
+  a.href = typeof siteId === 'string' && /^A\d{3}$/.test(siteId) ? '/go/' + siteId : valid;
   a.target = '_blank';
   a.rel = sponsored ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
   return a;
@@ -147,7 +147,7 @@ function appendLink(container, item) {
   const detail = el('a', preferred ? '查看 ' + preferred.preferredRecordId + ' 已有套餐' : '查看套餐', 'button button-secondary');
   detail.href = '#/airport/' + encodeURIComponent(preferred?.preferredRecordId || item?.id || '');
   box.append(detail);
-  const entry = outLink(link.url, '访问网站', link.type === 'verified_user_referral');
+  const entry = outLink(link.url, '访问网站', link.type === 'verified_user_referral', item?.id);
   if (entry.tagName === 'A') entry.className = 'button';
   box.append(entry);
   container.append(box);
@@ -715,7 +715,7 @@ function offerRow(item, currency) {
   const actions = el('div', null, 'offer-actions');
   if (item.link?.url) {
     const isRef = item.link.type === 'verified_user_referral';
-    const visit = outLink(item.link.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef);
+    const visit = outLink(item.link.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef, item.id);
     if (visit.tagName === 'A') {
       visit.className = 'button offer-visit';
       if (isRef && item.link.disclosure) visit.title = item.link.disclosure;
@@ -788,6 +788,7 @@ function renderPlanComparison() {
       quota: item.plan?.quota || '暂无数据',
       payment: item.paymentSummary || '详见详情页',
       refund: item.refundSummary || '详见详情页',
+      id: item.id || null,
       link: item.link || null,
       currency,
       monthlyNum: Number.isFinite(item.comparison?.monthlyAmount) ? item.comparison.monthlyAmount : (Number.isFinite(item.plan?.amount) ? item.plan.amount : null),
@@ -835,7 +836,7 @@ function renderPlanComparison() {
   for (const offer of offers) {
     const cell = el('td');
     const isRef = offer.link?.type === 'verified_user_referral';
-    const go = outLink(offer.link?.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef);
+    const go = outLink(offer.link?.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef, offer.id);
     if (go.tagName === 'A') go.className = 'button offer-visit';
     cell.append(go);
     linkRow.append(cell);

@@ -82,3 +82,10 @@ npm test
   - `GET /api/forecast-ledger?recordId=:id`：原始预测条目与链校验状态
   - `GET /api/discovery`：未入库发现候选
   - `GET /api/evidence/archive`：下载已保存的公开证据包
+
+## 扩展配置与运维命令
+
+- **新机场自动发现（干跑预览）**：`npm run discover:new`；写入候选池：`node scripts/discover-new-airports.cjs --db /path/to/airports.sqlite`。
+- **可选环境变量**：
+  - `OPS_ALERT_WEBHOOK_URL`：HTTPS 告警 Webhook（发布同步异常或推荐链接换域名失配时去重推送）。
+  - `TRUST_PROXY=true`：在 Caddy / 反向代理后部署时启用，按 `X-Forwarded-For` / `X-Real-IP` 区分真实客户端 IP 限流桶。

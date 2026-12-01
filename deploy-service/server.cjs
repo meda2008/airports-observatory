@@ -48,7 +48,8 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
  const parseCookies=hdr=>Object.fromEntries(String(hdr||'').split(';').map(p=>p.trim()).filter(Boolean).map(p=>{const i=p.indexOf('=');return i>0?[p.slice(0,i),p.slice(i+1)]:[p,''];}));
  const getAdminSession=req=>{const sid=parseCookies(req.headers.cookie)[SESSION_COOKIE];if(!sid)return null;const s=adminSessions.get(sid);if(!s||Date.now()>=s.expiresAt){if(s)adminSessions.delete(sid);return null;}return {sid,...s};};
  const staticCache=new Map();
- const clientIp=req=>req.socket?.remoteAddress||'unknown';
+ const trustProxy=rateLimit.trustProxy??(process.env.TRUST_PROXY==='true');
+ const clientIp=req=>{if(trustProxy){const xff=req.headers['x-forwarded-for'];if(typeof xff==='string'&&xff.trim())return xff.split(',')[0].trim();const xri=req.headers['x-real-ip'];if(typeof xri==='string'&&xri.trim())return xri.trim();}return req.socket?.remoteAddress||'unknown';};
  const controlPlane=controlStore?require('./control-plane.cjs').createControlPlane({store,control:controlStore,catalogDb,profiles:registry,facts:publicFacts}):null;
  const catalogSearch=catalogDb&&makeNeedsSearch({rawExport:catalogDb.searchExport||catalogDb.rawExport});
  const gzip=require('node:util').promisify(require('node:zlib').gzip);
@@ -292,7 +293,18 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
    }
    send(res,404,{error:'路径不存在'});
   }catch(error){send(res,error.status===400?400:409,{error:error.status===400?error.message:'操作无法完成，请检查版本或任务状态'});}
- });return server;
+ });
+ server.authorizeAdmin=(req,res)=>{
+  if(!adminToken){send(res,503,{error:'管理员接口未配置'});return false;}
+  const provided=Buffer.from(req.headers.authorization||''),expected=Buffer.from('Bearer '+adminToken);
+  const bearerOk=provided.length===expected.length&&crypto.timingSafeEqual(provided,expected);
+  const cookieSession=bearerOk?null:getAdminSession(req);
+  if(bearerOk||cookieSession)return true;
+  const lim=adminFailLimiter(clientIp(req));
+  if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));send(res,429,{error:'认证失败次数过多，请稍后再试'});return false;}
+  send(res,401,{error:'需要管理员认证'});return false;
+ };
+ return server;
 }
 if(require.main===module){const {createStore}=require('./store.cjs'),{openCatalogDb}=require('./catalog-db.cjs');const store=createStore({filename:process.env.STORE_FILE||path.join(__dirname,'data','collector.sqlite')}),catalogDb=openCatalogDb({filename:store.filename,store}),measurementStore=require('./measurement-connection.cjs').openConfiguredMeasurementStore({filename:process.env.MEASUREMENT_STORE_FILE||path.join(path.dirname(store.filename),'measurements.sqlite')});if(!catalogDb.publication())catalogDb.sync();const{control,profiles}=require('./control-daemon.cjs').initializeControl({store});createServer({store,catalogDb,controlStore:control,measurementStore,registry:profiles}).listen(Number(process.env.PORT||8080),process.env.HOST||'127.0.0.1',()=>console.log('Airports service listening'));}
 module.exports={createServer,publicSearch,publicFacts};

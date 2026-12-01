@@ -64,3 +64,10 @@ Compose 示例值用于配置解析。启动前按三服务文档提供实际配
 - 所有个人邮箱占位常量已替换为 `collector@example.invalid`，文档中私有目录与后台示例域名均已脱敏；真实账号凭据、会话状态、代理配置与令牌须通过容器只读 secret 挂载或私有环境变量传入，严禁提交进源码或镜像。
 - 公开目录展示仅反映已复核且保留来源边界的数据，材料更新不等于付费可用，未提供统一可比实测时不展示速度或稳定性排名。
 - 如发现公开记录与原始来源存在偏差，请通过 `.github/ISSUE_TEMPLATE/evidence-correction.yml` 提交可公开复核的来源 URL 与观察时间（禁止提交账号、订阅链接、密码或付款资料）。
+
+## 新增运营与选购能力
+
+- **跨币种比价与快捷筛选**：公开目录支持 `currency=ALL`（按静态参考汇率折算 CNY 排序）、最低月流量（`minQuotaGB`）与支付方式（`payment`）筛选，套餐行与对比弹窗均提供直达外链按钮。
+- **推荐链接自动提取与跳转统计**：公开外链经 `GET /go/:siteId` 跳转至已核验推荐链接（或官网回退）并记录脱敏日维度点击量；采集器登录后回传 `authorized_account_page` 证据时自动提取同源推荐链接，后台支持一键巡检死链（`POST /api/admin/referrals/check`）与覆盖率告警。
+- **前台投稿与新机场自动发现**：公开首页提供限流投稿表单（`POST /api/submissions`，自动剥离第三方 AFF 参数），配合 `npm run discover:new`（`scripts/discover-new-airports.cjs`）将候选机场写入 `candidate_airports`，可在 `/console` 一键转正收录。
+- **高效复核与主动告警**：支持 `POST /api/admin/review/batch` 批量批准、`POST /api/admin/review/auto-low-risk` 低风险价差自动放行，以及配置 `OPS_ALERT_WEBHOOK_URL` 推送去重 HTTPS 运维告警。
