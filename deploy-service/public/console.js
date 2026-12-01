@@ -100,14 +100,14 @@ async function reparseRun(run) {
 function actor() { const value = $('#reviewer').value.trim(); if (!value) { $('#reviewer').focus(); throw new Error('请填写操作人 / 复核人'); } return value; }
 function action(label, handler, secondary = true) { const b = el('button', label, secondary ? 'button-secondary' : ''); b.type = 'button'; b.addEventListener('click', async () => { b.disabled = true; const epoch = session; try { await handler(); } catch (e) { if (epoch === session) fail(`${label}失败：${e.message}`); } finally { if (epoch === session && b.isConnected) b.disabled = false; } }); return b; }
 async function mutate(url, body, message) { const epoch = session, d = await api(url, { ...body, actor: actor() }); if (epoch !== session) return; record(message); $('#admin-status').textContent = message; await load(false); return d; }
-function renderService(d) { const u = d || {}; $('#update-service').replaceChildren(facts(u, [['collectionEnabled', '允许采集'], ['status', '服务状态'], ['queued', '已排队'], ['pendingReview', '待复核'], ['blocked', '受阻'], ['lastHeartbeat', '采集服务心跳']]), el('h3', '资料发布进程'), facts(u.publisher, [['status', '进程状态'], ['lastHeartbeat', '最近心跳']])); }
+function renderService(d) { const u = d || {}; if ($('#kpi-pending-proposals')) $('#kpi-pending-proposals').textContent = show(u.pendingReview ?? 0); if ($('#kpi-blocked-jobs')) $('#kpi-blocked-jobs').textContent = show(u.blocked ?? 0); $('#update-service').replaceChildren(facts(u, [['collectionEnabled', '允许采集'], ['status', '服务状态'], ['queued', '已排队'], ['pendingReview', '待复核'], ['blocked', '受阻'], ['lastHeartbeat', '采集服务心跳']]), el('h3', '资料发布进程'), facts(u.publisher, [['status', '进程状态'], ['lastHeartbeat', '最近心跳']])); }
 function renderDatabase(db) { const box = $('#database'); box.replaceChildren(facts(db, [['snapshotId', '当前快照'], ['importedAt', '导入时间']])); if (!list(db?.tables).length) { box.append(el('p', '没有返回数据表统计。', 'subtle')); return; } const table = el('table', null, 'data-table'), head = el('thead'), row = el('tr'), body = el('tbody'); row.append(el('th', '数据表'), el('th', '记录数')); head.append(row); for (const t of db.tables) { const tr = el('tr'); tr.append(el('td', show(t.name)), el('td', show(t.count))); body.append(tr); } table.append(head, body); box.append(table); }
 function renderControl(control, runtime) {
   const box = $('#collection-summary'); box.replaceChildren();
   for (const [key, label, description] of [['engineEnabled', '采集总开关', '允许执行端领取已排队任务'], ['weeklyEnabled', '每周更新', '按站点配置安排到期更新']]) { const c = el('article', null, 'control-card'); c.append(el('span', label, 'subtle'), el('strong', control?.[key] === true ? '已开启' : control?.[key] === false ? '已关闭' : '未知'), el('p', description, 'subtle')); const b = action(control?.[key] === true ? '关闭' + label : '开启' + label, () => mutate('/api/admin/collection/control', { [key]: !control[key] }, label + '已保存')); b.disabled = typeof control?.[key] !== 'boolean'; c.append(b); box.append(c); }
   const r = el('article', null, 'control-card runtime-card'); r.append(el('span', control?.executionMode==='standalone'?'独立后台采集服务':'内置浏览器执行端', 'subtle'), el('strong', runtime?.connected === true ? '已连接' : runtime?.connected === false ? '未连接' : '未知'), facts({ ...runtime, executionMode: control?.executionMode }, [['executionMode', '执行模式'], ['runnerName', '执行端'], ['lastHeartbeat', '最近心跳']]), el('p', runtime?.connected === true ? '连接状态以心跳为准；具体进度请查看任务记录。' : '没有已确认在线的执行端；排队任务不会自行完成浏览器访问。', 'subtle')); r.append(action(control?.executionMode==='standalone'?'切换为内置浏览器执行':'切换为独立后台采集',()=>mutate('/api/admin/collection/control',{executionMode:control?.executionMode==='standalone'?'iab_bridge':'standalone'},'执行模式已保存')));box.append(r);
 }
-function renderCollectorList() { const box = $('#collector-list'); box.replaceChildren(); $('#collector-count').textContent = `${collectors.length} 个站点`; if (!collectors.length) box.append(el('p', '没有匹配的站点。', 'subtle')); for (const c of collectors) { const b = action('', () => { if (editorBusy) return; if (dirty) { fail('当前配置有未保存草稿，请先保存或还原，再切换站点。'); return; } selectCollector(c); }); b.className = 'collector-item' + (c.siteId === selectedId ? ' selected' : ''); b.setAttribute('aria-pressed', String(c.siteId === selectedId)); b.append(el('strong', c.name || c.siteId), el('span', `${c.siteId} · v${show(c.revision)} · ${(c.enabled ?? c.config?.enabled) === true ? '启用' : (c.enabled ?? c.config?.enabled) === false ? '停用' : '状态未知'}`), el('small', '下次调度：' + show(c.nextRunAt))); box.append(b); } }
+function renderCollectorList() { const box = $('#collector-list'); box.replaceChildren(); const statusFilter = $('#collector-status-filter')?.value || 'all'; const visible = collectors.filter(c => { const en = (c.enabled ?? c.config?.enabled) === true; return statusFilter === 'enabled' ? en : statusFilter === 'disabled' ? !en : true; }); $('#collector-count').textContent = `${visible.length} / ${collectors.length} 个站点`; if (!visible.length) box.append(el('p', '没有匹配的站点。', 'subtle')); for (const c of visible) { const b = action('', () => { if (editorBusy) return; if (dirty) { fail('当前配置有未保存草稿，请先保存或还原，再切换站点。'); return; } selectCollector(c); }); b.className = 'collector-item' + (c.siteId === selectedId ? ' selected' : ''); b.setAttribute('aria-pressed', String(c.siteId === selectedId)); b.append(el('strong', c.name || c.siteId), el('span', `${c.siteId} · v${show(c.revision)} · ${(c.enabled ?? c.config?.enabled) === true ? '启用' : (c.enabled ?? c.config?.enabled) === false ? '停用' : '状态未知'}`), el('small', '下次调度：' + show(c.nextRunAt))); box.append(b); } }
 function setDirty(value) { dirty = value; $('#draft-status').textContent = value ? '有未保存草稿' : '已载入版本'; $('#draft-status').className = 'status-chip' + (value ? ' pending' : ''); }
 function selectCollector(c) {
   selectedId = c.siteId; draft = copy(c); setDirty(false); $('#collector-empty').hidden = true; $('#collector-detail').hidden = false; $('#collector-name').textContent = c.name || c.siteId;
@@ -421,7 +421,7 @@ $('#batch-approve-proposals')?.addEventListener('click', async () => {
   finally { if (epoch === session) b.disabled = false; }
 });
 $('#sync').addEventListener('click', async () => { const b = $('#sync'), epoch = session; b.disabled = true; try { const d = await api('/api/admin/sync', {}); record('同步现存资料成功' + (d.result?.snapshotId ? ' · ' + d.result.snapshotId : '')); for (const key of endpointErrors.keys()) if (key.startsWith('提案发布 ')) endpointErrors.delete(key); await load(false); $('#admin-status').textContent = '现存资料同步已完成。'; } catch (e) { if (epoch === session) fail('同步失败：' + e.message); } finally { if (epoch === session) b.disabled = false; } });
-async function referrals() { const epoch = session; try { const d = await api('/api/admin/referrals'); const nodes = []; if (d.coverage) { nodes.push(facts(d.coverage, [['totalSites', '启用站点数'], ['boundCount', '已绑定推荐链接'], ['missingCount', '尚未绑定'], ['originMismatchCount', '域名失配告警']])); if (list(d.coverage.mismatchedSites).length) nodes.push(raw(d.coverage.mismatchedSites, '域名失配站点清单')); if (list(d.coverage.missingSites).length) nodes.push(raw(d.coverage.missingSites, '未绑定推荐链接站点')); } nodes.push(raw(d.items ?? d, '已核验推荐链接完整记录')); $('#referral-results').replaceChildren(...nodes); record('读取已核验推荐链接'); } catch (e) { if (epoch === session) fail('读取推荐链接失败：' + e.message); } }
+async function referrals() { const epoch = session; try { const d = await api('/api/admin/referrals'); const nodes = []; if (d.coverage) { if ($('#kpi-referral-bound')) $('#kpi-referral-bound').textContent = `${d.coverage.boundCount ?? 0} / ${d.coverage.totalSites ?? 0}${d.coverage.originMismatchCount ? '（失配 ' + d.coverage.originMismatchCount + '）' : ''}`; nodes.push(facts(d.coverage, [['totalSites', '启用站点数'], ['boundCount', '已绑定推荐链接'], ['missingCount', '尚未绑定'], ['originMismatchCount', '域名失配告警']])); if (list(d.coverage.mismatchedSites).length) nodes.push(raw(d.coverage.mismatchedSites, '域名失配站点清单')); if (list(d.coverage.missingSites).length) nodes.push(raw(d.coverage.missingSites, '未绑定推荐链接站点')); } nodes.push(raw(d.items ?? d, '已核验推荐链接完整记录')); $('#referral-results').replaceChildren(...nodes); record('读取已核验推荐链接'); } catch (e) { if (epoch === session) fail('读取推荐链接失败：' + e.message); } }
 async function loadCandidates() {
   const epoch = session;
   try {
@@ -430,7 +430,7 @@ async function loadCandidates() {
     const box = $('#candidate-results');
     const items = list(d.items);
     const nodes = [];
-    if (d.counts) nodes.push(facts(d.counts, [['pending', '待审核'], ['approved', '已转正收录'], ['rejected', '已忽略']]));
+    if (d.counts) { if ($('#kpi-pending-candidates')) $('#kpi-pending-candidates').textContent = show(d.counts.pending ?? 0); nodes.push(facts(d.counts, [['pending', '待审核'], ['approved', '已转正收录'], ['rejected', '已忽略']])); }
     if (!items.length) nodes.push(el('p', '当前没有待审核的新机场候选。', 'subtle'));
     for (const c of items) {
       const row = el('article', null, 'job-card');
@@ -471,7 +471,7 @@ $('#referral-stats')?.addEventListener('click', async () => {
   try {
     const d = await api('/api/admin/referrals/stats?days=30');
     if (epoch !== session) return;
-    $('#referral-results').replaceChildren(facts(d, [['days', '统计天数'], ['totalClicks', '总点击次数']]), raw(d, '各站点点击统计'));
+    if ($('#kpi-clicks-30d')) $('#kpi-clicks-30d').textContent = show(d.totalClicks ?? 0); $('#referral-results').replaceChildren(facts(d, [['days', '统计天数'], ['totalClicks', '总点击次数']]), raw(d, '各站点点击统计'));
     record('读取外链点击统计');
   } catch (e) { if (epoch === session) fail('读取点击统计失败：' + e.message); }
 });
@@ -517,3 +517,16 @@ window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); 
     apply(docEl.dataset.theme === 'dark' ? 'light' : 'dark');
   });
 })();
+
+$('#collector-status-filter')?.addEventListener('change', () => renderCollectorList());
+$('#overview-refresh')?.addEventListener('click', async () => {
+  await load(false);
+  await Promise.allSettled([
+    loadCandidates(),
+    referrals(),
+    (async () => {
+      const d = await api('/api/admin/referrals/stats?days=30');
+      if ($('#kpi-clicks-30d')) $('#kpi-clicks-30d').textContent = show(d.totalClicks ?? 0);
+    })()
+  ]);
+});
