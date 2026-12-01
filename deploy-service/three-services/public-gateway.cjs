@@ -15,7 +15,9 @@ const PUBLIC_READ_API_ROUTES = new Set([
   '/api/mailbox-privacy',
   '/robots.txt',
   '/sitemap.xml',
-  '/llms.txt'
+  '/llms.txt',
+  '/guides',
+  '/guides/'
 ]);
 
 const PUBLIC_WEB_ASSET_ROUTES = new Set([

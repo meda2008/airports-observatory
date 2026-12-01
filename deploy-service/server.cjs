@@ -261,13 +261,21 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     res.end(req.method==='HEAD'?undefined:html);
     return;
    }
+   if(route==='/guides'||route==='/guides/'){
+    const seo=require('./seo-geo.cjs'),base=serviceProvider();
+    const html=seo.renderGuidesIndexPage({origin:seo.requestOrigin(req),evidenceAsOf:base.evidenceAsOf});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.end(req.method==='HEAD'?undefined:html);
+    return;
+   }
    if(route.startsWith('/guides/')){
     const seo=require('./seo-geo.cjs'),slug=route.slice('/guides/'.length);
     if(!Object.hasOwn(seo.GUIDES,slug))return send(res,404,{error:'专题不存在'});
     const base=serviceProvider();
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     const engine=catalogSearch||makeNeedsSearch(base);
-    const html=seo.renderGuidePage({slug,searchEngine:{search:q=>engine.search(q,verifiedReferralLinks)},origin:seo.requestOrigin(req),evidenceAsOf:base.evidenceAsOf});
+    const catalogItems=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
+    const html=seo.renderGuidePage({slug,searchEngine:{search:q=>engine.search(q,verifiedReferralLinks)},catalogItems,outboundFn:require('../lib/needs-search.cjs').outbound,verifiedReferralLinks,origin:seo.requestOrigin(req),evidenceAsOf:base.evidenceAsOf});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
     res.end(req.method==='HEAD'?undefined:html);
     return;
