@@ -185,7 +185,7 @@ function createWebServer({
       }
     }
 
-    if (route === '/api' || route.startsWith('/api/') || route === '/health') {
+    if (route === '/api' || route.startsWith('/api/') || route === '/health' || route.startsWith('/go/') || route.startsWith('/airports/') || route.startsWith('/guides/') || route === '/robots.txt' || route === '/sitemap.xml' || route === '/llms.txt') {
       const headers = {...req.headers, host: target.host};
       if (access && Object.hasOwn(access, 'authorization')) {
         delete headers.authorization;
