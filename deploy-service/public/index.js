@@ -698,7 +698,8 @@ function offerRow(item, currency) {
   const link = el('a', item.name || '未命名机场', 'offer-name');
   link.href = '#/airport/' + encodeURIComponent(item.id || '');
   identity.append(link, el('p', [item.plan?.name, item.plan?.quota].filter(Boolean).join(' · ') || '流量暂无数据'));
-  const total = offerMetric('套餐价', price.original, price.period);
+  const fxNote = item.comparison?.referenceCurrency === 'CNY' && item.plan?.currency && item.plan.currency !== 'CNY' && Number.isFinite(item.comparison?.monthlyAmount) ? ` · 约 ¥${item.comparison.monthlyAmount.toFixed(1)}/月` : '';
+  const total = offerMetric('套餐价', price.original, (price.period || '') + fxNote);
   total.className += ' offer-total';
   const toggle = el('button', '加入对比', 'directory-button offer-toggle');
   toggle.type = 'button';
