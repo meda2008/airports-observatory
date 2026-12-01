@@ -128,7 +128,7 @@ function createThreeServiceApi({filename,adminToken,internalToken,root=path.reso
    if(!server.authorizeAdmin(req,res))return;
    try{const x=await readJson(req);const result=discovery.enqueue({seedId:x.seedId,actor:x.actor||'admin_entry_discovery'});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));}catch{res.writeHead(409);res.end('{"error":"discovery_request_rejected"}');}return;
   }
-  if(!url.pathname.startsWith('/internal/')){if(['/health','/ready','/robots.txt','/sitemap.xml','/llms.txt'].includes(url.pathname)||url.pathname.startsWith('/api/')||url.pathname.startsWith('/airports/')||url.pathname.startsWith('/guides/')||url.pathname.startsWith('/go/'))return base(req,res);res.writeHead(404);res.end('Not found');return;}
+  if(!url.pathname.startsWith('/internal/')){if(['/health','/ready','/robots.txt','/sitemap.xml','/llms.txt','/guides'].includes(url.pathname)||url.pathname.startsWith('/api/')||url.pathname.startsWith('/airports/')||url.pathname.startsWith('/guides/')||url.pathname.startsWith('/go/'))return base(req,res);res.writeHead(404);res.end('Not found');return;}
   const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
   if(req.method!=='POST'||!authorizedMeasurementWorker(req.headers.authorization,internalToken)){send(401,{error:'internal_auth_required'});return;}
   try{
