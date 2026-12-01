@@ -159,7 +159,8 @@ function createPublicGateway({
     }
 
     if (apiHost && host === apiHost) {
-      if (!isPublicApiRoute(route)) {
+      const isSubmission = route === '/api/submissions';
+      if (!isPublicApiRoute(route) && !isSubmission) {
         return respond(res, 404, {error: 'not_found'});
       }
       res.setHeader('Vary', 'Origin');
@@ -170,15 +171,19 @@ function createPublicGateway({
         res.setHeader('Access-Control-Allow-Origin', verifiedFrontendOrigin);
       }
       if (req.method === 'OPTIONS') {
-        if (req.headers['access-control-request-method'] && !['GET', 'HEAD'].includes(req.headers['access-control-request-method'])) {
+        const reqMethod = req.headers['access-control-request-method'];
+        const allowedMethods = isSubmission ? ['POST', 'OPTIONS'] : ['GET', 'HEAD'];
+        if (reqMethod && !allowedMethods.includes(reqMethod)) {
           return respond(res, 405, {error: 'read_only_api'});
         }
-        if (req.headers['access-control-request-headers'] && !/^accept$/i.test(req.headers['access-control-request-headers'])) {
+        const reqHeaders = req.headers['access-control-request-headers'];
+        const headerRe = isSubmission ? /^(?:accept|content-type)(?:\s*,\s*(?:accept|content-type))*$/i : /^accept$/i;
+        if (reqHeaders && !headerRe.test(reqHeaders)) {
           return respond(res, 403, {error: 'header_not_allowed'});
         }
         res.writeHead(204, {
-          'Access-Control-Allow-Methods': 'GET, HEAD',
-          'Access-Control-Allow-Headers': 'Accept',
+          'Access-Control-Allow-Methods': isSubmission ? 'POST, OPTIONS' : 'GET, HEAD',
+          'Access-Control-Allow-Headers': isSubmission ? 'Accept, Content-Type' : 'Accept',
           'Access-Control-Max-Age': '600',
           'X-Content-Type-Options': 'nosniff',
           'X-Frame-Options': 'DENY',
@@ -186,6 +191,9 @@ function createPublicGateway({
         });
         res.end();
         return {handled: true};
+      }
+      if (isSubmission && req.method === 'POST') {
+        return {authorization: null};
       }
       if (!['GET', 'HEAD'].includes(req.method)) {
         return respond(res, 405, {error: 'read_only_api'});
