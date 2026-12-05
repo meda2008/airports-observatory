@@ -139,13 +139,6 @@ button:hover:not(:disabled),
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.18);
 }
 
-a[target="_blank"].button::after {
-  content: "↗";
-  font-size: 0.88em;
-  opacity: 0.85;
-  line-height: 1;
-}
-
 button:active:not(:disabled),
 .button:active {
   transform: translateY(1px);
@@ -2215,6 +2208,29 @@ footer:not(.site-footer) {
   min-height: 32px;
   padding: 4px 12px;
   font-size: 12.5px;
+}
+
+.guide-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.guide-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.guide-plan-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .table-wrap,

@@ -48,10 +48,19 @@ function formatPrice(plan) {
   return `${sym}${plan.amount}${sym ? '' : ' ' + (plan.currency || '')}${suffix}`;
 }
 
+function conciseText(value) {
+  return String(value ?? '')
+    .replace(/\s*[（(](?:页面[^）)]*|原文[^）)]*|站方说明|详见条件|未明确[^）)]*|实际执行[^）)]*|原页面[^）)]*)[）)]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function paymentLabel(payment) {
   if (!payment || payment.status === 'not_confirmed') return '待确认';
-  if (Array.isArray(payment.methods) && payment.methods.length) return payment.methods.join(' / ');
-  return payment.summary || '待确认';
+  if (Array.isArray(payment.methods) && payment.methods.length) {
+    return [...new Set(payment.methods.map(conciseText).filter(Boolean))].join(' / ') || '待确认';
+  }
+  return conciseText(payment.summary) || '待确认';
 }
 
 function refundLabel(refund) {
@@ -327,11 +336,13 @@ const GUIDES = {
 function renderGuideLinksNav(currentSlug = '') {
   const links = Object.values(GUIDES)
     .filter((g) => g.slug !== currentSlug)
-    .map((g) => `<a class="button" href="/guides/${escapeHtml(g.slug)}">${escapeHtml(g.shortLabel)}</a>`)
-    .join(' ');
+    .map((g) => `<a class="chip guide-chip" href="/guides/${escapeHtml(g.slug)}">${escapeHtml(g.shortLabel)}</a>`)
+    .join('\n        ');
   return `    <section class="plans-section" aria-label="更多选购专题">
       <div class="plans-heading"><h2>更多选购专题</h2></div>
-      <div class="detail-action-group">${links}</div>
+      <div class="guide-chips-row">
+        ${links}
+      </div>
     </section>`;
 }
 
@@ -491,10 +502,10 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
             const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
             const priceText = item.plan ? `${formatPrice(item.plan)} / ${item.plan.billingPeriod || '周期'}` : '详见详情页';
             return `            <tr>
-              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small>${escapeHtml(item.id)}</small></td>
+              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(item.id)}</small></td>
               <td class="table-price">${escapeHtml(priceText)}</td>
-              <td>${escapeHtml(item.paymentSummary || '详见详情页')}</td>
-              <td>${escapeHtml(item.refundSummary || '暂无说明')}</td>
+              <td>${escapeHtml(conciseText(item.paymentSummary || '') || '详见详情页')}</td>
+              <td>${escapeHtml(conciseText(item.refundSummary || '') || '暂无说明')}</td>
               <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
             </tr>`;
           })
@@ -508,11 +519,11 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
             const isRef = item.link?.type === 'verified_user_referral';
             const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
             return `            <tr>
-              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small>${escapeHtml(item.plan?.name || '')}</small></td>
+              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(conciseText(item.plan?.name || ''))}</small></td>
               <td class="table-price">${escapeHtml(formatPrice(item.plan))}</td>
-              <td>${escapeHtml(item.plan?.billingPeriod || '一次性')}</td>
-              <td>${escapeHtml(item.plan?.quota || '暂无数据')}</td>
-              <td>${escapeHtml(item.paymentSummary || '详见详情页')}</td>
+              <td>${escapeHtml(conciseText(item.plan?.billingPeriod || '') || '一次性')}</td>
+              <td>${escapeHtml(conciseText(item.plan?.quota || '') || '暂无数据')}</td>
+              <td>${escapeHtml(conciseText(item.paymentSummary || '') || '详见详情页')}</td>
               <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
             </tr>`;
           })
@@ -528,11 +539,11 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
             const monthlyCny = Number.isFinite(item.comparison?.monthlyAmount) ? `¥${item.comparison.monthlyAmount.toFixed(1)}/月` : '—';
             const perGb = Number.isFinite(item.unitPrices?.costPerGB) ? `${item.unitPrices.costPerGB.toFixed(3)}` : '—';
             return `            <tr>
-              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small>${escapeHtml(item.plan?.name || '')}</small></td>
+              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(conciseText(item.plan?.name || ''))}</small></td>
               <td class="table-price">${escapeHtml(formatPrice(item.plan))}<small>${escapeHtml(item.plan?.billingPeriod || '')} · 约 ${escapeHtml(monthlyCny)}</small></td>
-              <td>${escapeHtml(item.plan?.quota || '暂无数据')}</td>
+              <td>${escapeHtml(conciseText(item.plan?.quota || '') || '暂无数据')}</td>
               <td>${escapeHtml(perGb)}</td>
-              <td>${escapeHtml(item.paymentSummary || '详见详情页')}</td>
+              <td>${escapeHtml(conciseText(item.paymentSummary || '') || '详见详情页')}</td>
               <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
             </tr>`;
           })

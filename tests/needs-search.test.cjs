@@ -8,6 +8,12 @@ test('unsupported, negated, conflicting and partial needs never masquerade as fu
 test('calendar annual arithmetic uses independent expected 10 per month and 0.1 per GB',()=>{assert.equal(comparison(plan,'CNY').monthlyAmount,10);assert.equal(comparison(plan,'CNY').costPerGB,0.1);});
 test('ambiguous or noncomparable prices cannot enter ranking',()=>{for(const change of [{currency:null},{amount:NaN},{amount:-1},{amountBasis:'advertised_starting_price_not_period_total'},{billingPeriod:'31天'},{soldOut:true},{addon:{name:'extra'}},{additionalCharges:{amount:1}},{sourceIds:[]},{observedAt:null}])assert.equal(comparison({...plan,...change},'CNY'),null);assert.equal(comparison(plan,'USD'),null);});
 test('G and one-off or ambiguous quotas never become GB denominators',()=>{for(const quota of ['每月100G','100GB','总量100GB','每月1TB'])assert.equal(comparison({...plan,quota},'CNY').costPerGB,null);});
+test('annotated explicit monthly and one-off GB quotas compute costPerGB',()=>{
+ assert.equal(comparison({...plan,quota:'每月 60 GB（站方说明）'},'CNY').costPerGB,120/(12*60));
+ assert.equal(comparison({...plan,quota:'每月 200GB 流量'},'CNY').costPerGB,120/(12*200));
+ assert.equal(planUnitPrices({...plan,billingPeriod:'一次性（不限时）',quota:'总共 300GB 流量（有效期一年）'}).costPerGB,120/300);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'一次性（不限时）',quota:'200GB 不限时'}).costPerGB,120/200);
+});
 test('display unit prices use original periods, explicit days and qualified quotas',()=>{
  const annual=planUnitPrices(plan);
  assert.equal(annual.dailyAmount,120/365);

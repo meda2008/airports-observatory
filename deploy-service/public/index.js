@@ -348,7 +348,7 @@ function catalogCard(item) {
     priceBlock.append(el('small', currencyText(s.price), 'currency-label'));
   }
   priceBlock.append(
-    el('p', preferred ? '旧入口记录，归属待核；查看已收录的新站套餐。' : s.price?.quota || '流量暂无数据', 'quota')
+    el('p', preferred ? '旧入口记录，归属待核；查看已收录的新站套餐。' : conciseText(s.price?.quota) || '流量暂无数据', 'quota')
   );
   if (!preferred && s.price?.unitPrices) {
     const units = el('div', null, 'unit-prices');
@@ -360,11 +360,11 @@ function catalogCard(item) {
   card.append(overview(item));
 
   const payment = el('div', null, 'card-line');
-  payment.append(el('span', '支付方式', 'line-label'), el('p', list(s.paymentMethods).join(' · ') || '暂无数据', 'payment-text'));
+  payment.append(el('span', '支付方式', 'line-label'), el('p', list(s.paymentMethods).map((m) => conciseText(m)).filter(Boolean).join(' · ') || '暂无数据', 'payment-text'));
   card.append(payment);
 
   const refund = el('div', null, 'card-line');
-  refund.append(el('span', '退款条件', 'line-label'), el('p', s.refund || '暂无数据', 'refund-text'));
+  refund.append(el('span', '退款条件', 'line-label'), el('p', conciseText(s.refund) || '暂无数据', 'refund-text'));
   card.append(refund);
 
   appendLink(card, item);
@@ -668,13 +668,21 @@ function changeCatalogPage(offset) {
   return loadCatalog(query);
 }
 
+function conciseText(value) {
+  return String(value || '')
+    .replace(/\s*[（(](?:页面[^）)]*|原文[^）)]*|站方说明|详见条件|未明确[^）)]*|实际执行[^）)]*|原页面[^）)]*)[）)]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function offerPrices(item, currency) {
   const plan = item.plan || {};
+  const displayCurrency = currency === 'ALL' ? (item.comparison?.referenceCurrency || plan.currency || 'CNY') : currency;
   const monthly = item.comparison?.monthlyAmount;
   const monthlyText = Number.isFinite(monthly) && item.comparison.months !== 1 && monthly !== plan.amount
-    ? '月均 ' + priceText({amount: Number(monthly.toFixed(2)), currency}).trim()
+    ? '月均 ' + priceText({amount: Number(monthly.toFixed(2)), currency: displayCurrency}).trim()
     : '';
-  const prices = item.unitPrices || {costPerGB: item.comparison?.costPerGB, currency};
+  const prices = item.unitPrices || {costPerGB: item.comparison?.costPerGB, currency: displayCurrency};
   return {
     original: priceText(plan).trim(),
     period: [plan.billingPeriod || '周期待确认', monthlyText].filter(Boolean).join(' · '),
@@ -697,7 +705,7 @@ function offerRow(item, currency) {
   const identity = el('div', null, 'offer-identity');
   const link = el('a', item.name || '未命名机场', 'offer-name');
   link.href = '#/airport/' + encodeURIComponent(item.id || '');
-  identity.append(link, el('p', [item.plan?.name, item.plan?.quota].filter(Boolean).join(' · ') || '流量暂无数据'));
+  identity.append(link, el('p', [conciseText(item.plan?.name), conciseText(item.plan?.quota)].filter(Boolean).join(' · ') || '流量暂无数据'));
   const fxNote = item.comparison?.referenceCurrency === 'CNY' && item.plan?.currency && item.plan.currency !== 'CNY' && Number.isFinite(item.comparison?.monthlyAmount) ? ` · 约 ¥${item.comparison.monthlyAmount.toFixed(1)}/月` : '';
   const total = offerMetric('套餐价', price.original, (price.period || '') + fxNote);
   total.className += ' offer-total';
