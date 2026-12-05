@@ -170,3 +170,43 @@ test('login_required falls back to same-origin public policy paths while needs_h
   assert.equal(cfRes.classification, 'needs_human_verification');
   assert.equal(cfRes.checkpoint.automaticBypassAttempted, false);
 });
+
+test('A003 custom ImmTelecomSiteCollector extends WhmcsSiteCollector and parses Basic and Standard CNY plans', () => {
+  const {parseImmTelecomCartText} = require('../collection/site-collectors/custom/A003.cjs');
+  const collector = createSiteCollector({
+    recordId: 'A003',
+    name: 'ImmTelecom',
+    entryUrl: 'https://immtele.com/cart.php?gid=1',
+    allowedHosts: ['immtele.com'],
+    adapter: 'whmcs'
+  }, {sleepImpl: noopSleep});
+  assert.ok(collector instanceof WhmcsSiteCollector);
+  assert.ok(collector instanceof BaseSiteCollector);
+  assert.deepEqual(collector.getPublicFallbackPaths(), ['/cart.php?gid=4', '/cart.php?gid=1']);
+
+  const basicText = [
+    'Basic (Personal)', '针对中国大陆优化', '2.5Gbps 最高速率', '最多允许 2 个 IP 地址接入', '总共 300GB 流量（有效期一年）', '￥208.95CNY', '立即订购',
+    'Basic Extended (Personal)', '每月 200GB 流量', '针对中国大陆优化', '2.5Gbps 最高速率', '最多允许 2 个 IP 地址接入', '￥129.99CNY', '每季', '立即订购'
+  ].join('\n');
+  const standardText = [
+    'Standard (Personal)', '每月 500GB 流量', '针对中国大陆优化', '2.5Gbps 最高速率', '最多允许 2 个 IP 地址接入', '￥72.45CNY', '每月', '立即订购',
+    'Standard (Team Access)', '每月 500GB 流量', '针对中国大陆优化', '2.5Gbps 最高速率', '最多允许 5 个 IP 地址接入', '￥103.95CNY', '每月', '立即订购',
+    'Standard Extended (Personal)', '每月 1000GB 流量', '针对中国大陆优化', '2.5Gbps 最高速率', '最多允许 2 个 IP 地址接入', '￥143.85CNY', '每月', '立即订购',
+    'Standard Extended (Team Access)', '每月 1000GB 流量', '针对中国大陆优化', '2.5Gbps 最高速率', '最多允许 10 个 IP 地址接入', '￥177.45CNY', '每月', '立即订购'
+  ].join('\n');
+
+  const basicPlans = parseImmTelecomCartText(basicText, {group: 'Basic', sourceId: 'TEST-BASIC'});
+  const standardPlans = parseImmTelecomCartText(standardText, {group: 'Standard', sourceId: 'TEST-STANDARD'});
+  assert.equal(basicPlans.length, 2);
+  assert.equal(standardPlans.length, 4);
+  assert.deepEqual(basicPlans.map((p) => [p.name, p.amount, p.currency, p.billingPeriod]), [
+    ['Basic (Personal)', 208.95, 'CNY', '年付'],
+    ['Basic Extended (Personal)', 129.99, 'CNY', '季付']
+  ]);
+  assert.deepEqual(standardPlans.map((p) => [p.name, p.amount, p.currency, p.billingPeriod]), [
+    ['Standard (Personal)', 72.45, 'CNY', '月付'],
+    ['Standard (Team Access)', 103.95, 'CNY', '月付'],
+    ['Standard Extended (Personal)', 143.85, 'CNY', '月付'],
+    ['Standard Extended (Team Access)', 177.45, 'CNY', '月付']
+  ]);
+});

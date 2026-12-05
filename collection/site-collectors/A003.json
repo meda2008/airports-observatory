@@ -2,13 +2,18 @@
   "schemaVersion": "airports-site-collector.v1",
   "recordId": "A003",
   "name": "ImmTelecom",
-  "entryUrl": "https://immtele.com/cart.php",
+  "entryUrl": "https://immtele.com/cart.php?gid=1",
   "entrySource": "public-catalog.coreInfo.website",
   "allowedHosts": [
     "immtele.com"
   ],
   "adapter": "whmcs",
-  "maxPages": 1,
+  "renderMode": "browser",
+  "publicPaths": [
+    "/cart.php?gid=4",
+    "/cart.php?gid=1"
+  ],
+  "maxPages": 2,
   "enabled": false,
   "eligibility": "native_channel_current_domain_access_denied",
   "reason": "原生频道列出的immtele.com及immtel.com->immtele.com原始Location已留存；原正常购物车CF拒绝仍held，不重复访问。旧边界云14价已单独留存为候选，不能作为ImmTelecom官网价。等待真实原站目录可读后再验证解析、发布和周采集。",
