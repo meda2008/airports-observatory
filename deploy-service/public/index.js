@@ -82,11 +82,11 @@ function safeUrl(value) {
   }
 }
 
-function outLink(url, label, sponsored) {
+function outLink(url, label, sponsored, siteId) {
   const a = el('a', label);
   const valid = safeUrl(url);
   if (!valid) return el('span', '暂无入口', 'muted button-disabled');
-  a.href = valid;
+  a.href = typeof siteId === 'string' && /^A\d{3}$/.test(siteId) ? '/go/' + siteId : valid;
   a.target = '_blank';
   a.rel = sponsored ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
   return a;
@@ -171,7 +171,7 @@ function appendLink(container, item) {
   detail.href = detailHref(preferred?.preferredRecordId || item?.id, preferred ? null : item?.summary?.price?.billingPeriod);
   rememberDetailLink(detail);
   box.append(detail);
-  const entry = outLink(link.url, '访问网站', link.type === 'verified_user_referral');
+  const entry = outLink(link.url, '访问网站', link.type === 'verified_user_referral', item?.id);
   if (entry.tagName === 'A') entry.className = 'button';
   box.append(entry);
   container.append(box);
@@ -373,7 +373,7 @@ function catalogCard(item) {
     priceBlock.append(el('small', currencyText(s.price), 'currency-label'));
   }
   priceBlock.append(
-    el('p', preferred ? '旧入口记录，归属待核；查看已收录的新站套餐。' : s.price?.quota || '流量暂无数据', 'quota')
+    el('p', preferred ? '旧入口记录，归属待核；查看已收录的新站套餐。' : conciseText(s.price?.quota) || '流量暂无数据', 'quota')
   );
   if (!preferred && s.price?.unitPrices) {
     const units = el('div', null, 'unit-prices');
@@ -385,11 +385,11 @@ function catalogCard(item) {
   card.append(overview(item));
 
   const payment = el('div', null, 'card-line');
-  payment.append(el('span', '支付方式', 'line-label'), el('p', list(s.paymentMethods).join(' · ') || '暂无数据', 'payment-text'));
+  payment.append(el('span', '支付方式', 'line-label'), el('p', list(s.paymentMethods).map((m) => conciseText(m)).filter(Boolean).join(' · ') || '暂无数据', 'payment-text'));
   card.append(payment);
 
   const refund = el('div', null, 'card-line');
-  refund.append(el('span', '退款条件', 'line-label'), el('p', s.refund || '暂无数据', 'refund-text'));
+  refund.append(el('span', '退款条件', 'line-label'), el('p', conciseText(s.refund) || '暂无数据', 'refund-text'));
   card.append(refund);
 
   appendLink(card, item);
@@ -694,14 +694,27 @@ function changeCatalogPage(offset) {
   return loadCatalog(query);
 }
 
+function conciseText(value) {
+  return String(value || '')
+    .replace(/\s*[（(](?:页面[^）)]*|原文[^）)]*|站方说明|详见条件|未明确[^）)]*|实际执行[^）)]*|原页面[^）)]*)[）)]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function offerPrices(item, currency) {
   const plan = item.plan || {};
+  const monthlyCurrency = item.comparison?.referenceCurrency || plan.currency || (currency === 'ALL' ? null : currency);
   const monthly = item.comparison?.monthlyAmount;
-  const prices = item.unitPrices || {costPerGB: item.comparison?.costPerGB, currency};
+  const prices = item.unitPrices || {costPerGB: item.comparison?.costPerGB, currency: monthlyCurrency};
+  const monthlyText = unitPriceText({monthlyAmount: monthly, currency: monthlyCurrency}, 'monthlyAmount');
+  const converted = Boolean(plan.currency && monthlyCurrency && plan.currency !== monthlyCurrency);
   return {
     original: priceText(plan).trim(),
     period: plan.billingPeriod || '周期待确认',
-    monthly: unitPriceText({monthlyAmount: monthly, currency}, 'monthlyAmount') || '暂无数据',
+    monthly: monthlyText ? `${converted ? '约 ' : ''}${monthlyText}` : '暂无数据',
+    monthlyCurrency,
+    converted,
+    prices,
     perGB: unitPriceText(prices, 'costPerGB') || '暂无数据',
     daily: unitPriceText(prices, 'dailyAmount') || '暂无数据'
   };
@@ -720,8 +733,9 @@ function offerRow(item, currency) {
   const row = el('article', null, 'offer-row');
   const identity = el('div', null, 'offer-identity');
   const link = offerDetailLink(item, 'offer-name');
-  identity.append(link, el('p', [item.plan?.name, item.plan?.quota].filter(Boolean).join(' · ') || '流量暂无数据'));
-  const periodNote = item.comparison?.months !== 1 && price.monthly !== '暂无数据' ? `${price.period} · 月均 ${price.monthly}` : price.period;
+  identity.append(link, el('p', [item.plan?.name, item.plan?.quota].map(conciseText).filter(Boolean).join(' · ') || '流量暂无数据'));
+  const showMonthly = price.monthly !== '暂无数据' && (item.comparison?.months !== 1 || price.converted);
+  const periodNote = showMonthly ? `${price.period} · 月均 ${price.monthly}` : price.period;
   const total = offerMetric('套餐总价', price.original, periodNote);
   total.className += ' offer-total';
   const toggle = el('button', '加入对比', 'directory-button offer-toggle');
@@ -739,7 +753,7 @@ function offerRow(item, currency) {
   const actions = el('div', null, 'offer-actions');
   if (item.link?.url) {
     const isRef = item.link.type === 'verified_user_referral';
-    const visit = outLink(item.link.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef);
+    const visit = outLink(item.link.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef, item.id);
     if (visit.tagName === 'A') {
       visit.className = 'button offer-visit';
       if (isRef && item.link.disclosure) visit.title = item.link.disclosure;
@@ -814,38 +828,40 @@ function renderPlanComparison() {
     });
     th.append(el('small', item.plan?.name || '套餐'), remove);
     titles.append(th);
-    const prices = item.unitPrices || {costPerGB: item.comparison?.costPerGB, currency};
+    const offer = offerPrices(item, currency);
+    const {prices} = offer;
     return {
-      ...offerPrices(item, currency),
+      ...offer,
       quota: item.plan?.quota || '暂无数据',
       payment: item.paymentSummary || '详见详情页',
       refund: item.refundSummary || '详见详情页',
+      id: item.id || null,
       link: item.link || null,
-      currency,
+      totalCurrency: item.plan?.currency,
       totalNum: item.plan?.amount,
       monthlyNum: item.comparison?.monthlyAmount,
       perGBNum: Number.isFinite(prices?.costPerGB) && prices.costPerGB > 0 ? prices.costPerGB : null,
       dailyNum: Number.isFinite(prices?.dailyAmount) && prices.dailyAmount > 0 ? prices.dailyAmount : null
     };
   });
-  const sameCurrency = offers.length >= 2 && new Set(offers.map((o) => o.currency).filter(Boolean)).size === 1;
-  const minVal = (key) => {
-    if (!sameCurrency) return null;
-    const nums = offers.map((o) => o[key]).filter((n) => Number.isFinite(n) && n > 0);
-    return nums.length >= 2 ? Math.min(...nums) : null;
+  const minVal = (key, getCurrency) => {
+    const comparable = offers.filter((o) => Number.isFinite(o[key]) && o[key] > 0);
+    const currencies = new Set(comparable.map(getCurrency));
+    return comparable.length >= 2 && currencies.size === 1 && getCurrency(comparable[0])
+      ? Math.min(...comparable.map((o) => o[key])) : null;
   };
   header.append(titles);
   const body = el('tbody');
-  for (const [label, field, numKey, badge] of [
-    ['套餐总价', 'original', 'totalNum', '最低总价'],
-    ['月均费用', 'monthly', 'monthlyNum', '最低月均'],
+  for (const [label, field, numKey, badge, getCurrency] of [
+    ['套餐总价', 'original', 'totalNum', '最低总价', (o) => o.totalCurrency],
+    ['月均费用', 'monthly', 'monthlyNum', '最低月均', (o) => o.monthlyCurrency],
     ['流量', 'quota'],
-    ['每 GB', 'perGB', 'perGBNum', '最低'],
-    ['日均', 'daily', 'dailyNum', '最低'],
+    ['每 GB', 'perGB', 'perGBNum', '最低', (o) => o.prices.currency],
+    ['日均', 'daily', 'dailyNum', '最低', (o) => o.prices.currency],
     ['支付方式', 'payment'],
     ['退款说明', 'refund']
   ]) {
-    const bestVal = numKey ? minVal(numKey) : null;
+    const bestVal = numKey ? minVal(numKey, getCurrency) : null;
     const row = el('tr');
     const th = el('th', label);
     th.scope = 'row';
@@ -855,7 +871,7 @@ function renderPlanComparison() {
       if (bestVal !== null && numKey && offer[numKey] === bestVal) {
         cell.append(el('span', badge, 'compare-best'));
       }
-      if (field === 'original') cell.append(el('small', offer.period + ' · ' + offer.currency));
+      if (field === 'original') cell.append(el('small', [offer.period, offer.totalCurrency].filter(Boolean).join(' · ')));
       row.append(cell);
     }
     body.append(row);
@@ -867,7 +883,7 @@ function renderPlanComparison() {
   for (const offer of offers) {
     const cell = el('td');
     const isRef = offer.link?.type === 'verified_user_referral';
-    const go = outLink(offer.link?.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef);
+    const go = outLink(offer.link?.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef, offer.id);
     if (go.tagName === 'A') go.className = 'button offer-visit';
     cell.append(go);
     linkRow.append(cell);

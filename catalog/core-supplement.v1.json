@@ -44990,6 +44990,198 @@
         "A038"
       ],
       "independence_verified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-IMMTELE-20261205-BASIC",
+      "source_type": "public_rendered_dom",
+      "url": "https://immtele.com/cart.php?gid=4",
+      "navigationUrl": "https://immtele.com/cart.php?gid=4",
+      "originalRequestUrl": "https://immtele.com/cart.php?gid=4",
+      "publicReplayUrl": "https://immtele.com/cart.php?gid=4",
+      "publicReplayStatus": "user_verified_browser_rendered_dom",
+      "last_capture_at": "2026-12-05T12:22:28.000Z",
+      "capture_status": null,
+      "responseStatusObserved": false,
+      "sha256": "6c6cbf0c4e55d7275dc8cd697e9215f2d250f5b9ee0f7efd09120122d294cc5b",
+      "archiveRef": "immtele-user-verified-2026-12-05",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:immtele.com",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A003"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-IMMTELE-20261205-STANDARD",
+      "source_type": "public_rendered_dom",
+      "url": "https://immtele.com/cart.php?gid=1",
+      "navigationUrl": "https://immtele.com/cart.php?gid=1",
+      "originalRequestUrl": "https://immtele.com/cart.php?gid=1",
+      "publicReplayUrl": "https://immtele.com/cart.php?gid=1",
+      "publicReplayStatus": "user_verified_browser_rendered_dom",
+      "last_capture_at": "2026-12-05T12:22:28.000Z",
+      "capture_status": null,
+      "responseStatusObserved": false,
+      "sha256": "0739af400c1ba5754bee504f8efece06ab61811077a26f58e737f05276875779",
+      "archiveRef": "immtele-user-verified-2026-12-05",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:immtele.com",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A003"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-AUTH-FNF-20261205-SHOP",
+      "source_type": "authenticated_rendered_dom",
+      "url": "https://77777.ifnf.xyz/seni/yes/user/shop",
+      "navigationUrl": "https://77777.ifnf.xyz/seni/yes/user/shop",
+      "originalRequestUrl": "https://77777.ifnf.xyz/seni/yes/user/shop",
+      "publicReplayUrl": "https://77777.ifnf.xyz/seni/yes/user/shop",
+      "publicReplayStatus": "user_verified_browser_rendered_dom",
+      "last_capture_at": "2026-12-05T13:32:56.000Z",
+      "capture_status": null,
+      "responseStatusObserved": false,
+      "sha256": "5fddff4bbbcb9c7bec4a483a3e18cf581318286191db73c7d13908769619add6",
+      "archiveRef": "user-verified-six-sites-2026-12-05",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:77777.ifnf.xyz",
+      "authenticationObserved": true,
+      "transactionVerified": false,
+      "recordIds": [
+        "A027"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-AUTH-WANCHENG-20261205-SHOP",
+      "source_type": "authenticated_rendered_dom",
+      "url": "https://user.dowancheng.com/purchase-plan",
+      "navigationUrl": "https://user.dowancheng.com/purchase-plan",
+      "originalRequestUrl": "https://user.dowancheng.com/purchase-plan",
+      "publicReplayUrl": "https://user.dowancheng.com/purchase-plan",
+      "publicReplayStatus": "user_verified_browser_rendered_dom",
+      "last_capture_at": "2026-12-05T13:32:56.000Z",
+      "capture_status": null,
+      "responseStatusObserved": false,
+      "sha256": "452814df4e206082299ef79e4f5498b1477d3f2554f8a52b0bd2e0e68011930f",
+      "archiveRef": "user-verified-six-sites-2026-12-05",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:user.dowancheng.com",
+      "authenticationObserved": true,
+      "transactionVerified": false,
+      "recordIds": [
+        "A031"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-AUTH-FOREST-20261205-PLAN",
+      "source_type": "authenticated_rendered_dom",
+      "url": "https://forest-01.com/plan",
+      "navigationUrl": "https://forest-01.com/plan",
+      "originalRequestUrl": "https://forest-01.com/plan",
+      "publicReplayUrl": "https://forest-01.com/plan",
+      "publicReplayStatus": "user_verified_browser_rendered_dom",
+      "last_capture_at": "2026-12-05T13:32:56.000Z",
+      "capture_status": null,
+      "responseStatusObserved": false,
+      "sha256": "b810933f39c36839ce85159643d48893cb6546e58c2eb043198536689868495a",
+      "archiveRef": "user-verified-six-sites-2026-12-05",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:forest-01.com",
+      "authenticationObserved": true,
+      "transactionVerified": false,
+      "recordIds": [
+        "A063"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-AUTH-SHUNYUN-20261205-SHOP",
+      "source_type": "authenticated_rendered_dom",
+      "url": "https://syjccloud.com/#/shop",
+      "navigationUrl": "https://syjccloud.com/#/shop",
+      "originalRequestUrl": "https://syjccloud.com/#/shop",
+      "publicReplayUrl": "https://syjccloud.com/#/shop",
+      "publicReplayStatus": "user_verified_browser_rendered_dom",
+      "last_capture_at": "2026-12-05T13:32:56.000Z",
+      "capture_status": null,
+      "responseStatusObserved": false,
+      "sha256": "b12eebfc4bba3ce4cae4d0bfe0e1ab40d8692da47172801aa62871eeacca7b2c",
+      "archiveRef": "user-verified-six-sites-2026-12-05",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:syjccloud.com",
+      "authenticationObserved": true,
+      "transactionVerified": false,
+      "recordIds": [
+        "A146"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-OIXCLOUD-20261205-SHOP",
+      "source_type": "public_rendered_dom",
+      "url": "https://oixcloud.com/shop",
+      "navigationUrl": "https://oixcloud.com/shop",
+      "originalRequestUrl": "https://oixcloud.com/shop",
+      "publicReplayUrl": "https://oixcloud.com/shop",
+      "publicReplayStatus": "user_verified_browser_rendered_dom",
+      "last_capture_at": "2026-12-05T13:32:56.000Z",
+      "capture_status": null,
+      "responseStatusObserved": false,
+      "sha256": "dce4220c841539836f45b243c6a9dd3e4c451bd2d7f9bc0fbc42709c9b6ffbbf",
+      "archiveRef": "user-verified-six-sites-2026-12-05",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:oixcloud.com",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A184"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-AUTH-ANYLAND-20261205-PLANS",
+      "source_type": "authenticated_rendered_dom",
+      "url": "https://103.118.42.128:11111/#/plans",
+      "navigationUrl": "https://103.118.42.128:11111/#/plans",
+      "originalRequestUrl": "https://103.118.42.128:11111/#/plans",
+      "publicReplayUrl": "https://103.118.42.128:11111/#/plans",
+      "publicReplayStatus": "user_verified_browser_rendered_dom",
+      "last_capture_at": "2026-12-05T13:32:56.000Z",
+      "capture_status": null,
+      "responseStatusObserved": false,
+      "sha256": "e04629bf57f9e8934d27b16f3f4aca74bf6625c9f69702335135cbe1b4f4aba3",
+      "archiveRef": "user-verified-six-sites-2026-12-05",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:103.118.42.128:11111",
+      "authenticationObserved": true,
+      "transactionVerified": false,
+      "recordIds": [
+        "A190"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
     }
   ],
   "records": [
@@ -49179,9 +49371,10 @@
       "sourceIds": [
         "CORE-H001",
         "CORE-H005",
-        "CORE-AUTO-CORE-AUTH-BATCH442-0866a7f4363585fa38b1b072"
+        "CORE-AUTO-CORE-AUTH-BATCH442-0866a7f4363585fa38b1b072",
+        "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
       ],
-      "checkedAt": "2026-11-02T08:57:37.713Z",
+      "checkedAt": "2026-12-05T13:32:56.000Z",
       "operatingHistory": {
         "serviceName": "oixCloud / Dler (records not merged)",
         "recordIds": [
@@ -49230,6 +49423,762 @@
         "observedAt": "2026-11-02T08:57:37.713Z",
         "sourceIds": [
           "CORE-AUTO-CORE-AUTH-BATCH442-0866a7f4363585fa38b1b072"
+        ]
+      },
+      "pricing": {
+        "status": "advertised_not_checkout_verified",
+        "observedAt": "2026-12-05T13:32:56.000Z",
+        "sourceIds": [
+          "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+        ],
+        "checkoutVerified": false,
+        "limitation": "价格来自 oixCloud 公开商店页（与旧记录 Dler Cloud 的归属关系待核），页面明示 CN¥ / 人民币 CNY 结算，未验证实际下单。",
+        "plans": [
+          {
+            "name": "Pass Iron",
+            "amount": 20,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "150 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "500 Mbps",
+            "soldOut": false,
+            "restrictions": [
+              "提示可能不适用于中国大陆网络"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Iron",
+            "amount": 54,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "季付",
+            "quota": "500 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "500 Mbps",
+            "soldOut": false,
+            "restrictions": [
+              "提示可能不适用于中国大陆网络"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Iron",
+            "amount": 102,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "1000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "500 Mbps",
+            "soldOut": false,
+            "restrictions": [
+              "提示可能不适用于中国大陆网络"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Iron",
+            "amount": 192,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "2000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "500 Mbps",
+            "soldOut": false,
+            "restrictions": [
+              "提示可能不适用于中国大陆网络"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Alu",
+            "amount": 25,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "60 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "100 Mbps",
+            "soldOut": true,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Alu",
+            "amount": 68,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "季付",
+            "quota": "200 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "100 Mbps",
+            "soldOut": true,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Alu",
+            "amount": 128,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "400 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "100 Mbps",
+            "soldOut": true,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Alu",
+            "amount": 240,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "800 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "100 Mbps",
+            "soldOut": true,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Bronze",
+            "amount": 40,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "90 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "200 Mbps",
+            "soldOut": true,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Bronze",
+            "amount": 108,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "季付",
+            "quota": "300 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "200 Mbps",
+            "soldOut": true,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Bronze",
+            "amount": 204,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "600 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "200 Mbps",
+            "soldOut": true,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Bronze",
+            "amount": 384,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "1200 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "200 Mbps",
+            "soldOut": true,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Silver",
+            "amount": 60,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "200 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "300 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Silver",
+            "amount": 162,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "季付",
+            "quota": "600 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "300 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Silver",
+            "amount": 306,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "1200 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "300 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Silver",
+            "amount": 576,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "2500 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "300 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Gold",
+            "amount": 90,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "400 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "500 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Gold",
+            "amount": 243,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "季付",
+            "quota": "1250 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "500 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Gold",
+            "amount": 459,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "2500 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "500 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Gold",
+            "amount": 864,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "5000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "500 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Platinum",
+            "amount": 120,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "600 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "600 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Platinum",
+            "amount": 324,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "季付",
+            "quota": "2000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "600 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Platinum",
+            "amount": 612,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "4000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "600 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Platinum",
+            "amount": 1152,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "8000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "600 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Diamond",
+            "amount": 200,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "900 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Diamond",
+            "amount": 540,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "季付",
+            "quota": "3000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Diamond",
+            "amount": 1020,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "6000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Diamond",
+            "amount": 1920,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "12000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Titanium",
+            "amount": 1999,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "10000 GiB（180天）",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Pass Titanium",
+            "amount": 3888,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "20000 GiB",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Team Licenses",
+            "amount": 2888,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "10000 GiB（180天）",
+            "maxDevices": null,
+            "deviceLimit": "40人团队",
+            "advertisedRate": "400 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Team Licenses",
+            "amount": 4888,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "20000 GiB",
+            "maxDevices": null,
+            "deviceLimit": "40人团队",
+            "advertisedRate": "400 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Enterprise Licenses",
+            "amount": 3888,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "半年付",
+            "quota": "18000 GiB（180天）",
+            "maxDevices": null,
+            "deviceLimit": "60人团队",
+            "advertisedRate": "600 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Enterprise Licenses",
+            "amount": 6888,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "36000 GiB",
+            "maxDevices": null,
+            "deviceLimit": "60人团队",
+            "advertisedRate": "600 Mbps",
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "Real-time payment",
+            "amount": 600,
+            "amountBasis": "original_billing_period_total",
+            "currency": "CNY",
+            "currencySymbol": "CN¥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "按量 CN¥0.8 / GiB（365天）",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "需账户余额 ≥ ¥1200"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-PUBLIC-OIXCLOUD-20261205-SHOP"
+            ]
+          }
         ]
       }
     },
@@ -62321,415 +63270,602 @@
         "CORE-PUBLIC-BIANJIE-B70-HOME-REFUND",
         "CORE-PUBLIC-BIANJIE-B70-PRIVACY",
         "CORE-PUBLIC-BIANJIE-B70-CLIENT-NOTICE",
-        "CORE-PUBLIC-BIANJIE-B222-FAQ"
+        "CORE-PUBLIC-BIANJIE-B222-FAQ",
+        "CORE-PUBLIC-IMMTELE-20261205-BASIC",
+        "CORE-PUBLIC-IMMTELE-20261205-STANDARD"
       ],
-      "checkedAt": "2026-10-28T15:11:11.230Z",
+      "checkedAt": "2026-12-05T12:22:28.000Z",
       "website": {
-        "url": "https://www.bianjiecloud.com/",
-        "status": "brand_name_conflict",
-        "relationship": "saved_domain_now_displays_different_brand",
-        "basis": "旧名录为ImmTelecom；同一保存域名当前显示“边界云加速”。两名称与经营法律主体关系未独立核验，以下价格只属于该候选入口当时页面，不能据此认定更名或连续经营。",
+        "url": "https://immtele.com/cart.php?gid=1",
+        "status": "official_whmcs_cart_observed",
+        "relationship": "official_cart_domain_observed",
+        "basis": "用户完成 Cloudflare 验证后于可见浏览器实采 ImmTelecom 官方 WHMCS 购物车 Basic (gid=4) 与 Standard (gid=1) 套餐页。",
         "operatorIdentityVerified": false,
-        "observedAt": "2026-10-26T15:03:22.900Z",
+        "observedAt": "2026-12-05T12:22:28.000Z",
         "sourceIds": [
-          "CORE-AUTH-IMM-B5-STANDARD",
-          "CORE-PUBLIC-IMM-B5-POLICY"
+          "CORE-PUBLIC-IMMTELE-20261205-BASIC",
+          "CORE-PUBLIC-IMMTELE-20261205-STANDARD"
+        ],
+        "previousEntries": [
+          {
+            "url": "https://www.bianjiecloud.com/",
+            "status": "brand_name_conflict",
+            "relationship": "saved_domain_now_displays_different_brand",
+            "basis": "旧名录为ImmTelecom；同一保存域名当前显示“边界云加速”。两名称与经营法律主体关系未独立核验，以下价格只属于该候选入口当时页面，不能据此认定更名或连续经营。",
+            "operatorIdentityVerified": false,
+            "observedAt": "2026-10-26T15:03:22.900Z",
+            "sourceIds": [
+              "CORE-AUTH-IMM-B5-STANDARD",
+              "CORE-PUBLIC-IMM-B5-POLICY"
+            ]
+          }
         ]
       },
       "pricing": {
+        "status": "advertised_not_checkout_verified",
+        "observedAt": "2026-12-05T12:22:28.000Z",
+        "sourceIds": [
+          "CORE-PUBLIC-IMMTELE-20261205-BASIC",
+          "CORE-PUBLIC-IMMTELE-20261205-STANDARD"
+        ],
+        "checkoutVerified": false,
+        "limitation": "价格来自 ImmTelecom 官方 WHMCS 购物车 Basic (gid=4) 与 Standard (gid=1) 明示 CNY 标价；页面未展示支付渠道与退款条款，未验证实际下单结算。",
         "plans": [
           {
-            "name": "云帆-￥189 / 年",
-            "amount": 189,
-            "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
-            "billingPeriod": "年付",
-            "quota": "每月 100GB",
-            "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
-            "maxDevices": null,
-            "deviceLimit": "站方称不限设备数量",
-            "restrictions": [
-              "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
-              "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
-            ],
-            "soldOut": null,
-            "checkoutVerified": false,
-            "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:03:22.900Z",
-            "sourceIds": [
-              "CORE-AUTH-IMM-B5-STANDARD"
-            ],
-            "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
-          },
-          {
-            "name": "星河-￥228 / 季",
-            "amount": 228,
-            "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
-            "billingPeriod": "季付",
-            "quota": "每月 500GB",
-            "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
-            "maxDevices": null,
-            "deviceLimit": "站方称不限设备数量",
-            "restrictions": [
-              "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
-              "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
-            ],
-            "soldOut": null,
-            "checkoutVerified": false,
-            "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:03:22.900Z",
-            "sourceIds": [
-              "CORE-AUTH-IMM-B5-STANDARD"
-            ],
-            "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
-          },
-          {
-            "name": "星穹-￥449 / 季",
-            "amount": 449,
-            "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
-            "billingPeriod": "季付",
-            "quota": "每月 1000GB",
-            "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
-            "maxDevices": null,
-            "deviceLimit": "站方称不限设备数量",
-            "restrictions": [
-              "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
-              "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
-            ],
-            "soldOut": null,
-            "checkoutVerified": false,
-            "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:03:22.900Z",
-            "sourceIds": [
-              "CORE-AUTH-IMM-B5-STANDARD"
-            ],
-            "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
-          },
-          {
-            "name": "尊享云翼 - ¥688 / 年",
-            "amount": 688,
-            "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
-            "billingPeriod": "年付",
-            "quota": "每月 200GB",
-            "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
-            "maxDevices": null,
-            "deviceLimit": "站方称不限设备数量",
-            "restrictions": [
-              "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
-              "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
-            ],
-            "soldOut": null,
-            "checkoutVerified": false,
-            "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:04:53.627Z",
-            "sourceIds": [
-              "CORE-PUBLIC-IMM-B5-PREMIUM"
-            ],
-            "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
-          },
-          {
-            "name": "尊享星河 - ¥1288 / 年",
-            "amount": 1288,
-            "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
-            "billingPeriod": "年付",
-            "quota": "每月 500GB",
-            "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
-            "maxDevices": null,
-            "deviceLimit": "站方称不限设备数量",
-            "restrictions": [
-              "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
-              "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
-            ],
-            "soldOut": null,
-            "checkoutVerified": false,
-            "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:04:53.627Z",
-            "sourceIds": [
-              "CORE-PUBLIC-IMM-B5-PREMIUM"
-            ],
-            "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
-          },
-          {
-            "name": "尊享星穹 - ¥1988 / 年",
-            "amount": 1988,
-            "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
-            "billingPeriod": "年付",
-            "quota": "每月 1000GB",
-            "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
-            "maxDevices": null,
-            "deviceLimit": "站方称不限设备数量",
-            "restrictions": [
-              "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
-              "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
-            ],
-            "soldOut": null,
-            "checkoutVerified": false,
-            "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:04:53.627Z",
-            "sourceIds": [
-              "CORE-PUBLIC-IMM-B5-PREMIUM"
-            ],
-            "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
-          },
-          {
-            "name": "尊享天际 - ¥2888 / 年",
-            "amount": 2888,
-            "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
-            "billingPeriod": "年付",
-            "quota": "每月 1536GB",
-            "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
-            "maxDevices": null,
-            "deviceLimit": "站方称不限设备数量",
-            "restrictions": [
-              "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
-              "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
-            ],
-            "soldOut": null,
-            "checkoutVerified": false,
-            "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:04:53.627Z",
-            "sourceIds": [
-              "CORE-PUBLIC-IMM-B5-PREMIUM"
-            ],
-            "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
-          },
-          {
-            "name": "按量流量包 - ¥1 / GB 起",
-            "amount": 50,
+            "name": "Basic (Personal)",
+            "group": "Basic",
+            "amount": 208.95,
             "amountBasis": "original_billing_period_total",
             "currency": "CNY",
-            "currencySymbol": "¥",
-            "currencyStatus": "explicitly_stated",
-            "currencyReason": "本卡金额下方明确显示CNY。",
-            "billingPeriod": "当前默认50GB额度报价（非时间订阅）",
-            "quota": "页面当前默认50GB流量额度",
-            "quotaReset": "有效期与重置规则未明确；不同线路按对应倍率扣除",
+            "currencySymbol": "￥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "年付",
+            "quota": "总共 300GB 流量（有效期一年）",
+            "advertisedRate": "2.5Gbps 最高速率",
+            "deviceLimit": "最多允许 2 个 IP 地址接入",
             "maxDevices": null,
-            "deviceLimit": "站方称不限设备数量",
+            "soldOut": false,
             "restrictions": [
-              "标题明示¥1/GB起；当前卡片默认50GB显示50CNY，其他数量、最低购买量和实际结算未验证。",
-              "开通后非平台原因不退款。"
+              "针对中国大陆优化",
+              "2.5Gbps 最高速率"
             ],
-            "soldOut": null,
-            "checkoutVerified": false,
             "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:06:48.670Z",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T12:22:28.000Z",
             "sourceIds": [
-              "CORE-PUBLIC-IMM-B5-METERED"
-            ],
-            "displayBasis": "只记录当前默认数量的页面报价，不把按量起价当固定月费或永久套餐。"
+              "CORE-PUBLIC-IMMTELE-20261205-BASIC"
+            ]
           },
           {
-            "name": "云旅人 · 学习月卡",
-            "amount": 9999,
+            "name": "Basic Extended (Personal)",
+            "group": "Basic",
+            "amount": 129.99,
             "amountBasis": "original_billing_period_total",
             "currency": "CNY",
-            "currencySymbol": "¥",
-            "currencyStatus": "explicitly_stated",
-            "currencyReason": "本卡明确显示CNY。",
-            "billingPeriod": "1个月",
-            "quota": "每月50GB",
-            "quotaReset": "页面称订单日自动重置，实际执行未验证",
+            "currencySymbol": "￥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "季付",
+            "quota": "每月 200GB 流量",
+            "advertisedRate": "2.5Gbps 最高速率",
+            "deviceLimit": "最多允许 2 个 IP 地址接入",
             "maxDevices": null,
-            "deviceLimit": null,
+            "soldOut": false,
             "restrictions": [
-              "仅记录页面明确显示的9999CNY，不推断它是否为占位、错价或普通用户适用报价。"
+              "针对中国大陆优化",
+              "2.5Gbps 最高速率"
             ],
-            "soldOut": null,
-            "checkoutVerified": false,
             "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-26T15:06:49.433Z",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T12:22:28.000Z",
             "sourceIds": [
-              "CORE-PUBLIC-IMM-B5-CUSTOM"
-            ],
-            "displayBasis": "企业定制分类当前可见条目；是否适用于当前需求、库存及结算未确认。"
+              "CORE-PUBLIC-IMMTELE-20261205-BASIC"
+            ]
           },
           {
-            "name": "企业级定制方案",
-            "amount": null,
+            "name": "Standard (Personal)",
+            "group": "Standard",
+            "amount": 72.45,
             "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
-            "billingPeriod": "企业定制，需询价",
-            "quota": null,
-            "quotaReset": null,
+            "currency": "CNY",
+            "currencySymbol": "￥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "每月 500GB 流量",
+            "advertisedRate": "2.5Gbps 最高速率",
+            "deviceLimit": "最多允许 2 个 IP 地址接入",
             "maxDevices": null,
-            "deviceLimit": null,
+            "soldOut": false,
             "restrictions": [
-              "仅列大流量、多账号与专属线路定制，未取得金额或计费周期。"
+              "针对中国大陆优化",
+              "2.5Gbps 最高速率"
             ],
-            "soldOut": null,
-            "checkoutVerified": false,
-            "priceStatus": "not_confirmed",
-            "observedAt": "2026-10-26T15:06:49.433Z",
-            "sourceIds": [
-              "CORE-PUBLIC-IMM-B5-CUSTOM"
-            ],
-            "displayBasis": "企业定制分类当前可见条目；是否适用于当前需求、库存及结算未确认。"
-          },
-          {
-            "name": "季付/年付订阅流量加油包 50G",
-            "amount": 20,
-            "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "FAQ只写¥，不跨项推断ISO币种。",
-            "billingPeriod": "一次性流量附加包（非独立订阅）",
-            "quota": "50G",
-            "quotaReset": "仅本月有效，下一流量重置日清零",
-            "addon": {
-              "name": "已有订阅流量加油包",
-              "summary": "只增加现有订阅流量，不延长到期；不是独立订阅",
-              "requiredPlan": "现有季付/年付订阅",
-              "sourceIds": [
-                "CORE-PUBLIC-BIANJIE-B222-FAQ"
-              ]
-            },
-            "restrictions": [
-              "仅当前“边界云加速”候选入口说明，与旧名录ImmTelecom的品牌/经营主体关系仍未核实。",
-              "FAQ公开说明，未选购；只加流量，不延长到期时间。",
-              "G按原文保留，不推断GB/GiB。"
-            ],
-            "checkoutVerified": false,
             "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-28T15:11:11.230Z",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T12:22:28.000Z",
             "sourceIds": [
-              "CORE-PUBLIC-BIANJIE-B222-FAQ"
+              "CORE-PUBLIC-IMMTELE-20261205-STANDARD"
             ]
           },
           {
-            "name": "季付/年付订阅流量加油包 100G",
-            "amount": 35,
+            "name": "Standard (Team Access)",
+            "group": "Standard",
+            "amount": 103.95,
             "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "FAQ只写¥，不跨项推断ISO币种。",
-            "billingPeriod": "一次性流量附加包（非独立订阅）",
-            "quota": "100G",
-            "quotaReset": "仅本月有效，下一流量重置日清零",
-            "addon": {
-              "name": "已有订阅流量加油包",
-              "summary": "只增加现有订阅流量，不延长到期；不是独立订阅",
-              "requiredPlan": "现有季付/年付订阅",
-              "sourceIds": [
-                "CORE-PUBLIC-BIANJIE-B222-FAQ"
-              ]
-            },
+            "currency": "CNY",
+            "currencySymbol": "￥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "每月 500GB 流量",
+            "advertisedRate": "2.5Gbps 最高速率",
+            "deviceLimit": "最多允许 5 个 IP 地址接入",
+            "maxDevices": null,
+            "soldOut": false,
             "restrictions": [
-              "仅当前“边界云加速”候选入口说明，与旧名录ImmTelecom的品牌/经营主体关系仍未核实。",
-              "FAQ公开说明，未选购；只加流量，不延长到期时间。",
-              "G按原文保留，不推断GB/GiB。"
+              "针对中国大陆优化",
+              "2.5Gbps 最高速率"
             ],
-            "checkoutVerified": false,
             "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-28T15:11:11.230Z",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T12:22:28.000Z",
             "sourceIds": [
-              "CORE-PUBLIC-BIANJIE-B222-FAQ"
+              "CORE-PUBLIC-IMMTELE-20261205-STANDARD"
             ]
           },
           {
-            "name": "按量订阅流量加油包 50G",
-            "amount": 50,
+            "name": "Standard Extended (Personal)",
+            "group": "Standard",
+            "amount": 143.85,
             "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "FAQ只写¥，不跨项推断ISO币种。",
-            "billingPeriod": "一次性流量附加包（非独立订阅）",
-            "quota": "50G",
-            "quotaReset": "不按月清零，用完为止；原订阅有效期未在该项说明中列明",
-            "addon": {
-              "name": "已有订阅流量加油包",
-              "summary": "只增加现有订阅流量，不延长到期；不是独立订阅",
-              "requiredPlan": "现有按量订阅",
-              "sourceIds": [
-                "CORE-PUBLIC-BIANJIE-B222-FAQ"
-              ]
-            },
+            "currency": "CNY",
+            "currencySymbol": "￥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "每月 1000GB 流量",
+            "advertisedRate": "2.5Gbps 最高速率",
+            "deviceLimit": "最多允许 2 个 IP 地址接入",
+            "maxDevices": null,
+            "soldOut": false,
             "restrictions": [
-              "仅当前“边界云加速”候选入口说明，与旧名录ImmTelecom的品牌/经营主体关系仍未核实。",
-              "FAQ公开说明，未选购；只加流量，不延长到期时间。",
-              "G按原文保留，不推断GB/GiB。"
+              "针对中国大陆优化",
+              "2.5Gbps 最高速率"
             ],
-            "checkoutVerified": false,
             "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-28T15:11:11.230Z",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T12:22:28.000Z",
             "sourceIds": [
-              "CORE-PUBLIC-BIANJIE-B222-FAQ"
+              "CORE-PUBLIC-IMMTELE-20261205-STANDARD"
             ]
           },
           {
-            "name": "按量订阅流量加油包 100G",
-            "amount": 100,
+            "name": "Standard Extended (Team Access)",
+            "group": "Standard",
+            "amount": 177.45,
             "amountBasis": "original_billing_period_total",
-            "currency": null,
-            "currencySymbol": "¥",
-            "currencyStatus": "not_confirmed",
-            "currencyReason": "FAQ只写¥，不跨项推断ISO币种。",
-            "billingPeriod": "一次性流量附加包（非独立订阅）",
-            "quota": "100G",
-            "quotaReset": "不按月清零，用完为止；原订阅有效期未在该项说明中列明",
-            "addon": {
-              "name": "已有订阅流量加油包",
-              "summary": "只增加现有订阅流量，不延长到期；不是独立订阅",
-              "requiredPlan": "现有按量订阅",
-              "sourceIds": [
-                "CORE-PUBLIC-BIANJIE-B222-FAQ"
-              ]
-            },
+            "currency": "CNY",
+            "currencySymbol": "￥",
+            "currencyStatus": "confirmed_explicit_iso",
+            "billingPeriod": "月付",
+            "quota": "每月 1000GB 流量",
+            "advertisedRate": "2.5Gbps 最高速率",
+            "deviceLimit": "最多允许 10 个 IP 地址接入",
+            "maxDevices": null,
+            "soldOut": false,
             "restrictions": [
-              "仅当前“边界云加速”候选入口说明，与旧名录ImmTelecom的品牌/经营主体关系仍未核实。",
-              "FAQ公开说明，未选购；只加流量，不延长到期时间。",
-              "G按原文保留，不推断GB/GiB。"
+              "针对中国大陆优化",
+              "2.5Gbps 最高速率"
             ],
-            "checkoutVerified": false,
             "priceStatus": "advertised_not_checkout_verified",
-            "observedAt": "2026-10-28T15:11:11.230Z",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T12:22:28.000Z",
             "sourceIds": [
-              "CORE-PUBLIC-BIANJIE-B222-FAQ"
+              "CORE-PUBLIC-IMMTELE-20261205-STANDARD"
             ]
           }
         ],
-        "observedAt": "2026-10-28T15:11:11.230Z",
-        "sourceIds": [
-          "CORE-AUTH-IMM-B5-STANDARD",
-          "CORE-PUBLIC-IMM-B5-PREMIUM",
-          "CORE-PUBLIC-IMM-B5-METERED",
-          "CORE-PUBLIC-IMM-B5-CUSTOM",
-          "CORE-PUBLIC-BIANJIE-B222-FAQ"
-        ],
-        "limitation": "当前入口显示边界云，与ImmTelecom的名称归属待核。年/季总额与月均展示分开；按量50CNY是当前默认50GB报价。学习月卡9999CNY只按原文留存，适用性未确认；企业定制待询，未下单。 新增FAQ四项加油包为已购订阅附加流量，不是独立套餐；¥币种未知，不延长到期。旧套餐价格不因本次FAQ采集刷新逐项时间。"
+        "candidatePlansArchive": [
+          {
+            "candidateName": "边界云加速",
+            "candidateUrl": "https://www.bianjiecloud.com/",
+            "legacyRecordIdentityVerified": false,
+            "officialCurrentPriceVerified": false,
+            "originalPricing": {
+              "plans": [
+                {
+                  "name": "云帆-￥189 / 年",
+                  "amount": 189,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
+                  "billingPeriod": "年付",
+                  "quota": "每月 100GB",
+                  "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
+                  "maxDevices": null,
+                  "deviceLimit": "站方称不限设备数量",
+                  "restrictions": [
+                    "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
+                    "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:03:22.900Z",
+                  "sourceIds": [
+                    "CORE-AUTH-IMM-B5-STANDARD"
+                  ],
+                  "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
+                },
+                {
+                  "name": "星河-￥228 / 季",
+                  "amount": 228,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
+                  "billingPeriod": "季付",
+                  "quota": "每月 500GB",
+                  "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
+                  "maxDevices": null,
+                  "deviceLimit": "站方称不限设备数量",
+                  "restrictions": [
+                    "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
+                    "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:03:22.900Z",
+                  "sourceIds": [
+                    "CORE-AUTH-IMM-B5-STANDARD"
+                  ],
+                  "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
+                },
+                {
+                  "name": "星穹-￥449 / 季",
+                  "amount": 449,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
+                  "billingPeriod": "季付",
+                  "quota": "每月 1000GB",
+                  "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
+                  "maxDevices": null,
+                  "deviceLimit": "站方称不限设备数量",
+                  "restrictions": [
+                    "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
+                    "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:03:22.900Z",
+                  "sourceIds": [
+                    "CORE-AUTH-IMM-B5-STANDARD"
+                  ],
+                  "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
+                },
+                {
+                  "name": "尊享云翼 - ¥688 / 年",
+                  "amount": 688,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
+                  "billingPeriod": "年付",
+                  "quota": "每月 200GB",
+                  "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
+                  "maxDevices": null,
+                  "deviceLimit": "站方称不限设备数量",
+                  "restrictions": [
+                    "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
+                    "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:04:53.627Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-IMM-B5-PREMIUM"
+                  ],
+                  "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
+                },
+                {
+                  "name": "尊享星河 - ¥1288 / 年",
+                  "amount": 1288,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
+                  "billingPeriod": "年付",
+                  "quota": "每月 500GB",
+                  "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
+                  "maxDevices": null,
+                  "deviceLimit": "站方称不限设备数量",
+                  "restrictions": [
+                    "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
+                    "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:04:53.627Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-IMM-B5-PREMIUM"
+                  ],
+                  "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
+                },
+                {
+                  "name": "尊享星穹 - ¥1988 / 年",
+                  "amount": 1988,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
+                  "billingPeriod": "年付",
+                  "quota": "每月 1000GB",
+                  "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
+                  "maxDevices": null,
+                  "deviceLimit": "站方称不限设备数量",
+                  "restrictions": [
+                    "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
+                    "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:04:53.627Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-IMM-B5-PREMIUM"
+                  ],
+                  "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
+                },
+                {
+                  "name": "尊享天际 - ¥2888 / 年",
+                  "amount": 2888,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
+                  "billingPeriod": "年付",
+                  "quota": "每月 1536GB",
+                  "quotaReset": "页面称每月订单日自动重置，实际执行未验证",
+                  "maxDevices": null,
+                  "deviceLimit": "站方称不限设备数量",
+                  "restrictions": [
+                    "页面另有月均展示，本条只采用明示年/季总额，不把月均当月付套餐。",
+                    "开通后非平台原因不退款；平台原因处理条件及执行需结合站方政策。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:04:53.627Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-IMM-B5-PREMIUM"
+                  ],
+                  "displayBasis": "当前候选域名渲染的明示周期报价；名称与经营主体关系、实际下单总额及到账未独立核验。"
+                },
+                {
+                  "name": "按量流量包 - ¥1 / GB 起",
+                  "amount": 50,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": "CNY",
+                  "currencySymbol": "¥",
+                  "currencyStatus": "explicitly_stated",
+                  "currencyReason": "本卡金额下方明确显示CNY。",
+                  "billingPeriod": "当前默认50GB额度报价（非时间订阅）",
+                  "quota": "页面当前默认50GB流量额度",
+                  "quotaReset": "有效期与重置规则未明确；不同线路按对应倍率扣除",
+                  "maxDevices": null,
+                  "deviceLimit": "站方称不限设备数量",
+                  "restrictions": [
+                    "标题明示¥1/GB起；当前卡片默认50GB显示50CNY，其他数量、最低购买量和实际结算未验证。",
+                    "开通后非平台原因不退款。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:06:48.670Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-IMM-B5-METERED"
+                  ],
+                  "displayBasis": "只记录当前默认数量的页面报价，不把按量起价当固定月费或永久套餐。"
+                },
+                {
+                  "name": "云旅人 · 学习月卡",
+                  "amount": 9999,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": "CNY",
+                  "currencySymbol": "¥",
+                  "currencyStatus": "explicitly_stated",
+                  "currencyReason": "本卡明确显示CNY。",
+                  "billingPeriod": "1个月",
+                  "quota": "每月50GB",
+                  "quotaReset": "页面称订单日自动重置，实际执行未验证",
+                  "maxDevices": null,
+                  "deviceLimit": null,
+                  "restrictions": [
+                    "仅记录页面明确显示的9999CNY，不推断它是否为占位、错价或普通用户适用报价。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-26T15:06:49.433Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-IMM-B5-CUSTOM"
+                  ],
+                  "displayBasis": "企业定制分类当前可见条目；是否适用于当前需求、库存及结算未确认。"
+                },
+                {
+                  "name": "企业级定制方案",
+                  "amount": null,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "本条只以原页面明示币种为准，不从其他套餐或费用跨项推定ISO币种。",
+                  "billingPeriod": "企业定制，需询价",
+                  "quota": null,
+                  "quotaReset": null,
+                  "maxDevices": null,
+                  "deviceLimit": null,
+                  "restrictions": [
+                    "仅列大流量、多账号与专属线路定制，未取得金额或计费周期。"
+                  ],
+                  "soldOut": null,
+                  "checkoutVerified": false,
+                  "priceStatus": "not_confirmed",
+                  "observedAt": "2026-10-26T15:06:49.433Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-IMM-B5-CUSTOM"
+                  ],
+                  "displayBasis": "企业定制分类当前可见条目；是否适用于当前需求、库存及结算未确认。"
+                },
+                {
+                  "name": "季付/年付订阅流量加油包 50G",
+                  "amount": 20,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "FAQ只写¥，不跨项推断ISO币种。",
+                  "billingPeriod": "一次性流量附加包（非独立订阅）",
+                  "quota": "50G",
+                  "quotaReset": "仅本月有效，下一流量重置日清零",
+                  "addon": {
+                    "name": "已有订阅流量加油包",
+                    "summary": "只增加现有订阅流量，不延长到期；不是独立订阅",
+                    "requiredPlan": "现有季付/年付订阅",
+                    "sourceIds": [
+                      "CORE-PUBLIC-BIANJIE-B222-FAQ"
+                    ]
+                  },
+                  "restrictions": [
+                    "仅当前“边界云加速”候选入口说明，与旧名录ImmTelecom的品牌/经营主体关系仍未核实。",
+                    "FAQ公开说明，未选购；只加流量，不延长到期时间。",
+                    "G按原文保留，不推断GB/GiB。"
+                  ],
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-28T15:11:11.230Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-BIANJIE-B222-FAQ"
+                  ]
+                },
+                {
+                  "name": "季付/年付订阅流量加油包 100G",
+                  "amount": 35,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "FAQ只写¥，不跨项推断ISO币种。",
+                  "billingPeriod": "一次性流量附加包（非独立订阅）",
+                  "quota": "100G",
+                  "quotaReset": "仅本月有效，下一流量重置日清零",
+                  "addon": {
+                    "name": "已有订阅流量加油包",
+                    "summary": "只增加现有订阅流量，不延长到期；不是独立订阅",
+                    "requiredPlan": "现有季付/年付订阅",
+                    "sourceIds": [
+                      "CORE-PUBLIC-BIANJIE-B222-FAQ"
+                    ]
+                  },
+                  "restrictions": [
+                    "仅当前“边界云加速”候选入口说明，与旧名录ImmTelecom的品牌/经营主体关系仍未核实。",
+                    "FAQ公开说明，未选购；只加流量，不延长到期时间。",
+                    "G按原文保留，不推断GB/GiB。"
+                  ],
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-28T15:11:11.230Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-BIANJIE-B222-FAQ"
+                  ]
+                },
+                {
+                  "name": "按量订阅流量加油包 50G",
+                  "amount": 50,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "FAQ只写¥，不跨项推断ISO币种。",
+                  "billingPeriod": "一次性流量附加包（非独立订阅）",
+                  "quota": "50G",
+                  "quotaReset": "不按月清零，用完为止；原订阅有效期未在该项说明中列明",
+                  "addon": {
+                    "name": "已有订阅流量加油包",
+                    "summary": "只增加现有订阅流量，不延长到期；不是独立订阅",
+                    "requiredPlan": "现有按量订阅",
+                    "sourceIds": [
+                      "CORE-PUBLIC-BIANJIE-B222-FAQ"
+                    ]
+                  },
+                  "restrictions": [
+                    "仅当前“边界云加速”候选入口说明，与旧名录ImmTelecom的品牌/经营主体关系仍未核实。",
+                    "FAQ公开说明，未选购；只加流量，不延长到期时间。",
+                    "G按原文保留，不推断GB/GiB。"
+                  ],
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-28T15:11:11.230Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-BIANJIE-B222-FAQ"
+                  ]
+                },
+                {
+                  "name": "按量订阅流量加油包 100G",
+                  "amount": 100,
+                  "amountBasis": "original_billing_period_total",
+                  "currency": null,
+                  "currencySymbol": "¥",
+                  "currencyStatus": "not_confirmed",
+                  "currencyReason": "FAQ只写¥，不跨项推断ISO币种。",
+                  "billingPeriod": "一次性流量附加包（非独立订阅）",
+                  "quota": "100G",
+                  "quotaReset": "不按月清零，用完为止；原订阅有效期未在该项说明中列明",
+                  "addon": {
+                    "name": "已有订阅流量加油包",
+                    "summary": "只增加现有订阅流量，不延长到期；不是独立订阅",
+                    "requiredPlan": "现有按量订阅",
+                    "sourceIds": [
+                      "CORE-PUBLIC-BIANJIE-B222-FAQ"
+                    ]
+                  },
+                  "restrictions": [
+                    "仅当前“边界云加速”候选入口说明，与旧名录ImmTelecom的品牌/经营主体关系仍未核实。",
+                    "FAQ公开说明，未选购；只加流量，不延长到期时间。",
+                    "G按原文保留，不推断GB/GiB。"
+                  ],
+                  "checkoutVerified": false,
+                  "priceStatus": "advertised_not_checkout_verified",
+                  "observedAt": "2026-10-28T15:11:11.230Z",
+                  "sourceIds": [
+                    "CORE-PUBLIC-BIANJIE-B222-FAQ"
+                  ]
+                }
+              ],
+              "observedAt": "2026-10-28T15:11:11.230Z",
+              "sourceIds": [
+                "CORE-AUTH-IMM-B5-STANDARD",
+                "CORE-PUBLIC-IMM-B5-PREMIUM",
+                "CORE-PUBLIC-IMM-B5-METERED",
+                "CORE-PUBLIC-IMM-B5-CUSTOM",
+                "CORE-PUBLIC-BIANJIE-B222-FAQ"
+              ],
+              "limitation": "当前入口显示边界云，与ImmTelecom的名称归属待核。年/季总额与月均展示分开；按量50CNY是当前默认50GB报价。学习月卡9999CNY只按原文留存，适用性未确认；企业定制待询，未下单。 新增FAQ四项加油包为已购订阅附加流量，不是独立套餐；¥币种未知，不延长到期。旧套餐价格不因本次FAQ采集刷新逐项时间。"
+            },
+            "reason": "已由用户完成验证并实采 ImmTelecom 官方 WHMCS 购物车（Basic gid=4 与 Standard gid=1）明示 CNY 报价；原边界云 14 组候选报价保留归档，不再作为 ImmTelecom 当前报价展示。"
+          }
+        ]
       },
       "payment": {
         "methods": [
@@ -108554,9 +109690,10 @@
       "recordId": "A063",
       "sourceIds": [
         "CORE-PUBLIC-NUTBIT-B39-BRAND",
-        "CORE-AUTO-CORE-AUTH-BATCH442-3124c8b8e69dacf25ce28057"
+        "CORE-AUTO-CORE-AUTH-BATCH442-3124c8b8e69dacf25ce28057",
+        "CORE-AUTH-FOREST-20261205-PLAN"
       ],
-      "checkedAt": "2026-11-02T08:51:46.663Z",
+      "checkedAt": "2026-12-05T13:32:56.000Z",
       "website": {
         "url": "https://forest-01.com/download",
         "status": "brand_name_conflict",
@@ -108569,12 +109706,433 @@
         "observedAt": "2026-10-27T04:49:08.560Z"
       },
       "pricing": {
-        "plans": [],
-        "limitation": "保存入口现为Forest，坚果当前套餐/支付/退款/隐私及经营历史均未确认；需要可绑定坚果的官方入口或品牌关系原始材料，不能借用Forest宣传或用户反馈。",
-        "sourceIds": [
-          "CORE-PUBLIC-NUTBIT-B39-BRAND"
+        "plans": [
+          {
+            "name": "轻量",
+            "amount": 29.88,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "200 GB/月",
+            "maxDevices": 2,
+            "deviceLimit": "限制 2 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "轻量",
+            "amount": 85,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "季付",
+            "quota": "200 GB/月",
+            "maxDevices": 2,
+            "deviceLimit": "限制 2 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "轻量",
+            "amount": 160,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "半年付",
+            "quota": "200 GB/月",
+            "maxDevices": 2,
+            "deviceLimit": "限制 2 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "轻量",
+            "amount": 320,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "200 GB/月",
+            "maxDevices": 2,
+            "deviceLimit": "限制 2 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "轻量",
+            "amount": 630,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "两年付",
+            "quota": "200 GB/月",
+            "maxDevices": 2,
+            "deviceLimit": "限制 2 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "轻量",
+            "amount": 920,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "三年付",
+            "quota": "200 GB/月",
+            "maxDevices": 2,
+            "deviceLimit": "限制 2 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "高级",
+            "amount": 68.88,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "500 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "高级",
+            "amount": 180,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "季付",
+            "quota": "500 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "高级",
+            "amount": 320,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "半年付",
+            "quota": "500 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "高级",
+            "amount": 600,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "500 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "高级",
+            "amount": 1100,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "两年付",
+            "quota": "500 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "高级",
+            "amount": 1600,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "三年付",
+            "quota": "500 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "旗舰",
+            "amount": 188.88,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "2000 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "旗舰",
+            "amount": 550,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "季付",
+            "quota": "2000 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "旗舰",
+            "amount": 1100,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "半年付",
+            "quota": "2000 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "旗舰",
+            "amount": 2100,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "2000 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "旗舰",
+            "amount": 4100,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "两年付",
+            "quota": "2000 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "旗舰",
+            "amount": 6000,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "三年付",
+            "quota": "2000 GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          },
+          {
+            "name": "不限时200G",
+            "amount": 388.88,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "一次性",
+            "quota": "200 GB 不限时流量",
+            "maxDevices": 3,
+            "deviceLimit": "限制 3 台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FOREST-20261205-PLAN"
+            ]
+          }
         ],
-        "observedAt": "2026-10-27T04:49:08.560Z"
+        "limitation": "价格来自用户登录后实采的 forest-01.com（页面品牌为 Forest，与旧记录 Nutbit/坚果 的法律主体归属未独立核验）；仅标示 ¥ 未明示 ISO 币种，未验证结算。",
+        "sourceIds": [
+          "CORE-AUTH-FOREST-20261205-PLAN"
+        ],
+        "observedAt": "2026-12-05T13:32:56.000Z",
+        "status": "advertised_not_checkout_verified",
+        "checkoutVerified": false
       },
       "pricingReports": {
         "reports": [
@@ -111049,9 +112607,10 @@
         "CORE-PUBLIC-WANCHENG-B66-FEATURES-TRIAL",
         "CORE-PUBLIC-WANCHENG-B66-APP-PERMISSIONS",
         "CORE-PUBLIC-WANCHENG-B66-PRIVACY",
-        "CORE-AUTO-CORE-AUTH-BATCH442-eacbaade59587081ccd6ae00"
+        "CORE-AUTO-CORE-AUTH-BATCH442-eacbaade59587081ccd6ae00",
+        "CORE-AUTH-WANCHENG-20261205-SHOP"
       ],
-      "checkedAt": "2026-11-02T08:51:59.073Z",
+      "checkedAt": "2026-12-05T13:32:56.000Z",
       "website": {
         "url": "https://dowancheng.com/?source=wancheng%7Cv4",
         "status": "public_candidate_site_observed",
@@ -111064,13 +112623,207 @@
         "observedAt": "2026-10-27T11:48:13.950Z"
       },
       "pricing": {
-        "plans": [],
-        "limitation": "当前公开网站主要为App下载和签到宣传，未列可核实数值会员套餐或结算；价格、购买资格、退款及实际收款待App内原始材料或可用现成账号，不从永久免费标题推定所有服务免费。",
-        "sourceIds": [
-          "CORE-PUBLIC-WANCHENG-B40-HOME",
-          "CORE-PUBLIC-WANCHENG-B40-PRIVACY"
+        "plans": [
+          {
+            "name": "月卡",
+            "amount": 29.9,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "无限流量（30天）",
+            "maxDevices": 2,
+            "deviceLimit": "2台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [
+              "原价 ¥60"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-WANCHENG-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "季卡",
+            "amount": 80.9,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "季付",
+            "quota": "无限流量（95天，含赠5天）",
+            "maxDevices": 2,
+            "deviceLimit": "2台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [
+              "原价 ¥180"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-WANCHENG-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "半年卡",
+            "amount": 143.9,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "半年付",
+            "quota": "无限流量（190天，含赠10天）",
+            "maxDevices": 2,
+            "deviceLimit": "2台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [
+              "原价 ¥360"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-WANCHENG-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "年卡",
+            "amount": 251.9,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "无限流量（395天，含赠30天）",
+            "maxDevices": 3,
+            "deviceLimit": "3台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [
+              "原价 ¥720"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-WANCHENG-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "VIP月卡",
+            "amount": 59.9,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "无限流量（30天）",
+            "maxDevices": 4,
+            "deviceLimit": "4台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [
+              "原价 ¥120"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-WANCHENG-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "VIP季卡",
+            "amount": 161.9,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "季付",
+            "quota": "无限流量（95天，含赠5天）",
+            "maxDevices": 4,
+            "deviceLimit": "4台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [
+              "原价 ¥360"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-WANCHENG-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "VIP半年卡",
+            "amount": 287.9,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "半年付",
+            "quota": "无限流量（190天，含赠10天）",
+            "maxDevices": 4,
+            "deviceLimit": "4台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [
+              "原价 ¥720"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-WANCHENG-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "VIP年卡",
+            "amount": 503.9,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "无限流量（395天，含赠30天）",
+            "maxDevices": 6,
+            "deviceLimit": "6台设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [
+              "原价 ¥1440"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-WANCHENG-20261205-SHOP"
+            ]
+          }
         ],
-        "observedAt": "2026-10-27T05:04:15.813Z"
+        "limitation": "价格来自用户登录后实采的 user.dowancheng.com 套餐页，页面仅标示 ¥ 符号未明示 ISO 币种，未验证实际下单结算。",
+        "sourceIds": [
+          "CORE-AUTH-WANCHENG-20261205-SHOP"
+        ],
+        "observedAt": "2026-12-05T13:32:56.000Z",
+        "status": "advertised_not_checkout_verified",
+        "checkoutVerified": false
       },
       "payment": {
         "methods": [
@@ -120706,9 +122459,10 @@
       "recordId": "A190",
       "sourceIds": [
         "CORE-PUBLIC-ANYLAND-B44-HOME",
-        "CORE-AUTO-CORE-AUTH-BATCH442-9faa713dce38928b6a4f6ccc"
+        "CORE-AUTO-CORE-AUTH-BATCH442-9faa713dce38928b6a4f6ccc",
+        "CORE-AUTH-ANYLAND-20261205-PLANS"
       ],
-      "checkedAt": "2026-11-02T08:53:11.880Z",
+      "checkedAt": "2026-12-05T13:32:56.000Z",
       "website": {
         "url": "https://anyland.club/",
         "status": "brand_name_conflict",
@@ -120721,12 +122475,395 @@
         "observedAt": "2026-10-27T05:59:01.250Z"
       },
       "pricing": {
-        "plans": [],
-        "limitation": "当前仅安妮office下载页，未取得可绑定Anyland的当前套餐/支付/退款/隐私及经营历史；登录入口本次未取得正文，不据此判停服或确认更名。需有效官方业务入口或关系说明。",
-        "sourceIds": [
-          "CORE-PUBLIC-ANYLAND-B44-HOME"
+        "plans": [
+          {
+            "name": "BASICS套餐",
+            "amount": 26.8,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "180 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "PLUS套餐 (高级专线)",
+            "amount": 50.8,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "420 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "VIP套餐 (高级专线)",
+            "amount": 72.8,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "620 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "KING套餐 (高级专线)",
+            "amount": 108,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "1020 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "BIG套餐 (高级专线)",
+            "amount": 208,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "2050 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "MINI年套餐 (特别优惠)",
+            "amount": 178,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "130 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "BASICS年套餐 (特别优惠)",
+            "amount": 260,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "260 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "PLUS年套餐 (特别优惠)",
+            "amount": 500,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "510 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "VIP年套餐 (特别优惠)",
+            "amount": 700,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "750 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "KING年套餐 (特别优惠)",
+            "amount": 999,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "1260 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "BIG年套餐 (特别优惠)",
+            "amount": 1999,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "2520 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": null,
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "Team小团队套餐",
+            "amount": 2999,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "3600 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": "不限设备数量",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "联系客服开通"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "Company公司套餐",
+            "amount": 3999,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "4680 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": "不限设备数量",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "联系客服开通"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "Group集团套餐",
+            "amount": 4999,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "5760 GB/30天",
+            "maxDevices": null,
+            "deviceLimit": "不限设备数量",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "联系客服开通"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "200G流量包 (不限时)",
+            "amount": 128,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "一次性",
+            "quota": "200 GB 不限时",
+            "maxDevices": null,
+            "deviceLimit": "不限同时使用设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "500G流量包 (不限时)",
+            "amount": 228,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "一次性",
+            "quota": "500 GB 不限时",
+            "maxDevices": null,
+            "deviceLimit": "不限同时使用设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          },
+          {
+            "name": "2000G流量包 (不限时)",
+            "amount": 828,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "一次性",
+            "quota": "2000 GB 不限时",
+            "maxDevices": null,
+            "deviceLimit": "不限同时使用设备",
+            "advertisedRate": null,
+            "soldOut": false,
+            "restrictions": [],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-ANYLAND-20261205-PLANS"
+            ]
+          }
         ],
-        "observedAt": "2026-10-27T05:59:01.250Z"
+        "limitation": "价格来自用户提供并登录实采的 Anyland 用户中心套餐页（IP 入口 103.118.42.128:11111），常规与年付显示起步价，页面仅标示 ¥ 未明示 ISO 币种，未验证下单结算。",
+        "sourceIds": [
+          "CORE-AUTH-ANYLAND-20261205-PLANS"
+        ],
+        "observedAt": "2026-12-05T13:32:56.000Z",
+        "status": "advertised_not_checkout_verified",
+        "checkoutVerified": false
       },
       "operatingHistory": {
         "claimText": "当前页脚Copyright2026安妮office不是成立日期或Anyland连续经营证据；名称及主体关系也未独立确认。",
@@ -120767,6 +122904,18 @@
         "observedAt": "2026-11-02T08:53:11.880Z",
         "sourceIds": [
           "CORE-AUTO-CORE-AUTH-BATCH442-9faa713dce38928b6a4f6ccc"
+        ]
+      },
+      "payment": {
+        "status": "operator_stated_unverified",
+        "methods": [
+          "USDT-TRC20"
+        ],
+        "summary": "套餐卡片标注支持 USDT-TRC20 支付，未验证实际交易。",
+        "observedAt": "2026-12-05T13:32:56.000Z",
+        "transactionVerified": false,
+        "sourceIds": [
+          "CORE-AUTH-ANYLAND-20261205-PLANS"
         ]
       }
     },
@@ -140342,9 +142491,10 @@
     {
       "recordId": "A027",
       "sourceIds": [
-        "CORE-AUTO-CORE-AUTH-BATCH442-7775edcc63783cc7afe8a89e"
+        "CORE-AUTO-CORE-AUTH-BATCH442-7775edcc63783cc7afe8a89e",
+        "CORE-AUTH-FNF-20261205-SHOP"
       ],
-      "checkedAt": "2026-11-02T08:50:02.007Z",
+      "checkedAt": "2026-12-05T13:32:56.000Z",
       "pricingReports": {
         "reports": [
           {
@@ -140368,14 +142518,176 @@
         "sourceIds": [
           "CORE-AUTO-CORE-AUTH-BATCH442-7775edcc63783cc7afe8a89e"
         ]
+      },
+      "pricing": {
+        "status": "advertised_not_checkout_verified",
+        "observedAt": "2026-12-05T13:32:56.000Z",
+        "sourceIds": [
+          "CORE-AUTH-FNF-20261205-SHOP"
+        ],
+        "checkoutVerified": false,
+        "limitation": "价格来自用户登录后实采的 Foo&Friends 商店页（月付起步价），未验证下单结算；页面仅标示 ¥ 符号未明示 ISO 币种。",
+        "plans": [
+          {
+            "name": "LV1 Basic",
+            "amount": 9.9,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "60GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "3个在线客户端",
+            "advertisedRate": "峰值 240Mbps",
+            "soldOut": false,
+            "restrictions": [
+              "不含特殊国家节点",
+              "套餐不支持叠加订购"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FNF-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "LV1 Plus",
+            "amount": 19.9,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "150GB/月",
+            "maxDevices": 5,
+            "deviceLimit": "5个在线客户端",
+            "advertisedRate": "峰值 480Mbps",
+            "soldOut": false,
+            "restrictions": [
+              "不含特殊国家节点",
+              "套餐不支持叠加订购"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FNF-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "LV1 Max",
+            "amount": 29.9,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "280GB/月",
+            "maxDevices": null,
+            "deviceLimit": "无设备数限制",
+            "advertisedRate": "无端口限速",
+            "soldOut": false,
+            "restrictions": [
+              "不含特殊国家节点",
+              "套餐不支持叠加订购"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FNF-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "LV2 Basic",
+            "amount": 18.8,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "120GB/月",
+            "maxDevices": 3,
+            "deviceLimit": "3个在线客户端",
+            "advertisedRate": "峰值 240Mbps",
+            "soldOut": false,
+            "restrictions": [
+              "含特殊国家节点",
+              "套餐不支持叠加订购"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FNF-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "LV2 Plus",
+            "amount": 48.8,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "400GB/月",
+            "maxDevices": 5,
+            "deviceLimit": "5个在线客户端",
+            "advertisedRate": "峰值 480Mbps",
+            "soldOut": false,
+            "restrictions": [
+              "含特殊国家节点",
+              "套餐不支持叠加订购"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FNF-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "LV2 Max",
+            "amount": 88.8,
+            "amountBasis": "advertised_starting_price_not_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "800GB/月",
+            "maxDevices": null,
+            "deviceLimit": "无设备数限制",
+            "advertisedRate": "无端口限速",
+            "soldOut": false,
+            "restrictions": [
+              "含特殊国家节点",
+              "套餐不支持叠加订购"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-FNF-20261205-SHOP"
+            ]
+          }
+        ]
       }
     },
     {
       "recordId": "A146",
       "sourceIds": [
-        "CORE-AUTO-CORE-AUTH-BATCH442-5961eefc1fadfa4acb989b24"
+        "CORE-AUTO-CORE-AUTH-BATCH442-5961eefc1fadfa4acb989b24",
+        "CORE-AUTH-SHUNYUN-20261205-SHOP"
       ],
-      "checkedAt": "2026-11-02T08:53:11.934Z",
+      "checkedAt": "2026-12-05T13:32:56.000Z",
       "pricingReports": {
         "reports": [
           {
@@ -140398,6 +142710,531 @@
         "observedAt": "2026-11-02T08:53:11.934Z",
         "sourceIds": [
           "CORE-AUTO-CORE-AUTH-BATCH442-5961eefc1fadfa4acb989b24"
+        ]
+      },
+      "pricing": {
+        "status": "advertised_not_checkout_verified",
+        "observedAt": "2026-12-05T13:32:56.000Z",
+        "sourceIds": [
+          "CORE-AUTH-SHUNYUN-20261205-SHOP"
+        ],
+        "checkoutVerified": false,
+        "limitation": "价格来自用户登录后实采的瞬云商店页，仅标示 ¥ 未明示 ISO 币种，未验证下单结算。",
+        "plans": [
+          {
+            "name": "限时年付小包",
+            "amount": 99,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "每月 59GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "限时套餐随时下架",
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "行者",
+            "amount": 18,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "每月 150GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "行者",
+            "amount": 54,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "季付",
+            "quota": "每月 150GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "行者",
+            "amount": 108,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "半年付",
+            "quota": "每月 150GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "行者",
+            "amount": 204,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "每月 150GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "行者",
+            "amount": 384,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "两年付",
+            "quota": "每月 150GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "行者",
+            "amount": 540,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "三年付",
+            "quota": "每月 150GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "縱橫",
+            "amount": 34,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "每月 300GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "縱橫",
+            "amount": 102,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "季付",
+            "quota": "每月 300GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "縱橫",
+            "amount": 194,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "半年付",
+            "quota": "每月 300GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "縱橫",
+            "amount": 367,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "每月 300GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "縱橫",
+            "amount": 691,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "两年付",
+            "quota": "每月 300GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "縱橫",
+            "amount": 972,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "三年付",
+            "quota": "每月 300GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "凌霄",
+            "amount": 66,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "月付",
+            "quota": "每月 800GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "凌霄",
+            "amount": 193,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "季付",
+            "quota": "每月 800GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "凌霄",
+            "amount": 367,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "半年付",
+            "quota": "每月 800GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "凌霄",
+            "amount": 693,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "年付",
+            "quota": "每月 800GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "凌霄",
+            "amount": 1305,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "两年付",
+            "quota": "每月 800GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "凌霄",
+            "amount": 1836,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "三年付",
+            "quota": "每月 800GB（每月重置）",
+            "maxDevices": null,
+            "deviceLimit": "仅限个人使用",
+            "advertisedRate": "不限速",
+            "soldOut": false,
+            "restrictions": [
+              "特殊商品不支持退换"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "2000G不限时套餐",
+            "amount": 260,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "一次性",
+            "quota": "2000GB 不限时（不自动重置）",
+            "maxDevices": null,
+            "deviceLimit": "不限制同时使用客户端数量",
+            "advertisedRate": "最大 2.5Gbps",
+            "soldOut": false,
+            "restrictions": [
+              "不接受退款服务"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          },
+          {
+            "name": "5000G不限时套餐",
+            "amount": 600,
+            "amountBasis": "original_billing_period_total",
+            "currency": null,
+            "currencySymbol": "¥",
+            "currencyStatus": "not_confirmed",
+            "currencyReason": "页面仅展示货币符号，未明示ISO币种。",
+            "billingPeriod": "一次性",
+            "quota": "5000GB 不限时（不自动重置）",
+            "maxDevices": null,
+            "deviceLimit": "不限制同时使用客户端数量",
+            "advertisedRate": "最大 2.5Gbps",
+            "soldOut": false,
+            "restrictions": [
+              "不接受退款服务"
+            ],
+            "priceStatus": "advertised_not_checkout_verified",
+            "checkoutVerified": false,
+            "observedAt": "2026-12-05T13:32:56.000Z",
+            "sourceIds": [
+              "CORE-AUTH-SHUNYUN-20261205-SHOP"
+            ]
+          }
+        ]
+      },
+      "refund": {
+        "status": "operator_stated_no_refund",
+        "summary": "站方商店页声明：周期套餐特殊商品不支持退换，不限时流量包不接受退款服务。",
+        "observedAt": "2026-12-05T13:32:56.000Z",
+        "executionVerified": false,
+        "sourceIds": [
+          "CORE-AUTH-SHUNYUN-20261205-SHOP"
         ]
       }
     }

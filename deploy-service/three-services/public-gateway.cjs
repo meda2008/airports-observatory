@@ -16,6 +16,14 @@ const PUBLIC_READ_API_ROUTES = new Set([
   '/api/mailbox-privacy'
 ]);
 
+const PUBLIC_PAGE_ROUTES = new Set([
+  '/robots.txt',
+  '/sitemap.xml',
+  '/llms.txt',
+  '/guides',
+  '/guides/'
+]);
+
 const PUBLIC_WEB_ASSET_ROUTES = new Set([
   '/',
   '/index.html',
@@ -39,8 +47,12 @@ function parsePublicWebHosts(rawHosts) {
   return [...new Set(values.map((h) => String(h || '').trim().toLowerCase()).filter(Boolean))];
 }
 
+function isPublicPageRoute(route) {
+  return PUBLIC_PAGE_ROUTES.has(route) || /^\/(?:airports|go)\/A\d{3}$/.test(route) || /^\/guides\/[a-z0-9-]+$/.test(route);
+}
+
 function isPublicApiRoute(route) {
-  return PUBLIC_READ_API_ROUTES.has(route) || /^\/api\/airports\/A\d{3}$/.test(route) || /^\/go\/A\d{3}$/.test(route);
+  return PUBLIC_READ_API_ROUTES.has(route) || /^\/api\/airports\/A\d{3}$/.test(route) || isPublicPageRoute(route);
 }
 
 function isBlockedPublicWebPath(route) {
@@ -160,7 +172,8 @@ function createPublicGateway({
     }
 
     if (apiHost && host === apiHost) {
-      if (!isPublicApiRoute(route)) {
+      const isSubmission = route === '/api/submissions';
+      if (!isPublicApiRoute(route) && !isSubmission) {
         return respond(res, 404, {error: 'not_found'});
       }
       res.setHeader('Vary', 'Origin');
@@ -171,15 +184,19 @@ function createPublicGateway({
         res.setHeader('Access-Control-Allow-Origin', verifiedFrontendOrigin);
       }
       if (req.method === 'OPTIONS') {
-        if (req.headers['access-control-request-method'] && !['GET', 'HEAD'].includes(req.headers['access-control-request-method'])) {
+        const reqMethod = req.headers['access-control-request-method'];
+        const allowedMethods = isSubmission ? ['POST', 'OPTIONS'] : ['GET', 'HEAD'];
+        if (reqMethod && !allowedMethods.includes(reqMethod)) {
           return respond(res, 405, {error: 'read_only_api'});
         }
-        if (req.headers['access-control-request-headers'] && !/^accept$/i.test(req.headers['access-control-request-headers'])) {
+        const reqHeaders = req.headers['access-control-request-headers'];
+        const headerRe = isSubmission ? /^(?:accept|content-type)(?:\s*,\s*(?:accept|content-type))*$/i : /^accept$/i;
+        if (reqHeaders && !headerRe.test(reqHeaders)) {
           return respond(res, 403, {error: 'header_not_allowed'});
         }
         res.writeHead(204, {
-          'Access-Control-Allow-Methods': 'GET, HEAD',
-          'Access-Control-Allow-Headers': 'Accept',
+          'Access-Control-Allow-Methods': isSubmission ? 'POST, OPTIONS' : 'GET, HEAD',
+          'Access-Control-Allow-Headers': isSubmission ? 'Accept, Content-Type' : 'Accept',
           'Access-Control-Max-Age': '600',
           'X-Content-Type-Options': 'nosniff',
           'X-Frame-Options': 'DENY',
@@ -187,6 +204,9 @@ function createPublicGateway({
         });
         res.end();
         return {handled: true};
+      }
+      if (isSubmission && req.method === 'POST') {
+        return {authorization: null};
       }
       if (!['GET', 'HEAD'].includes(req.method)) {
         return respond(res, 405, {error: 'read_only_api'});
@@ -226,4 +246,4 @@ function createPublicGateway({
   };
 }
 
-module.exports = {createPublicGateway, validateAdminToken, parsePublicWebHosts};
+module.exports = {createPublicGateway, isPublicPageRoute, validateAdminToken, parsePublicWebHosts};

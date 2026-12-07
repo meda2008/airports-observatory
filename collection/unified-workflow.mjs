@@ -8,7 +8,21 @@ import {runUnpaidChunk,resumeUnpaidCleanup} from './unpaid-orders.mjs';
 const require=createRequire(import.meta.url),assert=require('node:assert/strict'),E=require('../lib/collection-engine.cjs');
 const {root,runDir}=require('../scripts/collection.cjs'),pipeline=require('../scripts/collection-pipeline.cjs'),{gaps}=require('../scripts/plan-collection-gaps.cjs');
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''));
-const write=(p,v)=>{fs.writeFileSync(p+'.tmp',JSON.stringify(v,null,2)+'\n');fs.renameSync(p+'.tmp',p);};
+const renameRetryWait = process.platform === 'win32' ? new Int32Array(new SharedArrayBuffer(4)) : null;
+function write(file, value) {
+ const temporary = file + '.tmp';
+ fs.writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n');
+ // Windows can temporarily deny replacement while another process reads the file.
+ for (let attempt = 0; ; attempt++) {
+  try {
+   fs.renameSync(temporary, file);
+   return;
+  } catch (error) {
+   if (!renameRetryWait || !['EPERM', 'EBUSY'].includes(error.code) || attempt === 4) throw error;
+   Atomics.wait(renameRetryWait, 0, 0, 10 * (attempt + 1));
+  }
+ }
+}
 const fields=['pricing','payment','refund'];
 function backendJob(id,kind,args={}){const dir=runDir(id),jobs=path.join(dir,'backend-jobs');fs.mkdirSync(jobs,{recursive:true});const jobId=E.sha({kind,args}).slice(0,20),file=path.join(jobs,jobId+'.json');if(fs.existsSync(file)){const job=read(file);if(job.status==='done')return job.result;if(job.status==='failed')throw Error('Backend job failed; retained receipt '+jobId+': '+job.error);}else write(file,{runId:id,jobId,kind,args,status:'queued',createdAt:new Date().toISOString()});return{status:'backend_pending',jobId,kind};}
 function releaseJob(id){const f=path.join(runDir(id),'unified-release.json');if(fs.existsSync(f)){const r=read(f);if(r.status!=='release_failed')return r;return backendJob(id,'release',{retryAfter:r.failedAt});}return backendJob(id,'release');}

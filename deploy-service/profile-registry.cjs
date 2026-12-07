@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
-const FIELDS = new Set(['pricing', 'payment', 'refund', 'privacy', 'compatibility', 'promotions', 'trial', 'website', 'speed', 'stability', 'operatingHistory']);
+const FIELDS = new Set(['pricing', 'payment', 'refund', 'privacy', 'compatibility', 'promotions', 'trial', 'website', 'speed', 'stability', 'operatingHistory', 'referral']);
 const ADAPTERS = new Set(['generic', 'v2board', 'whmcs', 'document_site', 'flybit']);
 const WEEK = 7 * 86400000;
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -89,7 +89,8 @@ function loadProfiles({root = path.resolve(__dirname, '..')} = {}) {
     const config = {recordId, name, entryUrl, allowedHosts, adapter, maxPages, enabled: raw.enabled === true,
       fields, refreshIntervalMs: Number.isSafeInteger(raw.refreshIntervalMs) && raw.refreshIntervalMs > 0 ? raw.refreshIntervalMs : WEEK,
       challengePolicy: 'checkpoint'};
-    for (const key of ['knowledgeAdapter', 'includeClientGuides', 'publicOnly', 'accountReadOnly', 'collectPerformanceReferences']) if (typeof raw[key] === 'boolean') config[key] = raw[key];
+    for (const key of ['knowledgeAdapter', 'includeClientGuides', 'publicOnly', 'accountReadOnly', 'collectPerformanceReferences', 'useMasterAccountFallback']) if (typeof raw[key] === 'boolean') config[key] = raw[key];
+    if (typeof raw.referralRoute === 'string' && /^\/(?:#\/)?[A-Za-z0-9/_.-]{1,120}$/.test(raw.referralRoute) && !/logout|checkout|order|payment|delete|cancel|withdraw|transfer|password|token/i.test(raw.referralRoute)) config.referralRoute = raw.referralRoute;
     if (['auto', 'http', 'browser'].includes(raw.renderMode)) config.renderMode = raw.renderMode;
     if (selector(raw.spaWaitSelector)) config.spaWaitSelector = raw.spaWaitSelector;
     if (Array.isArray(raw.publicPaths)) {

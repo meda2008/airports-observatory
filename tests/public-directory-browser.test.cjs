@@ -155,6 +155,7 @@ test('numeric filter controls use the same grammar and bounds as the search API'
 test('320px header stays inside the viewport, including the enabled comparison button', async (t) => {
   const page = await newPage(t, {viewport: {width: 320, height: 720}});
   await page.goto(origin);
+  assert.equal(await page.locator('.main-nav').getByRole('link', {name: '选购专题'}).getAttribute('href'), '/guides');
   await page.locator('.offer-toggle').first().click();
   await page.evaluate(() => window.scrollTo(0, 0));
   const layout = () => page.evaluate(() => {
@@ -178,7 +179,7 @@ test('320px header stays inside the viewport, including the enabled comparison b
     const data = await layout();
     assert.equal(data.pageWidth, data.viewport);
     assert.equal(data.navFits, true);
-    assert.equal(data.controls.length, 5);
+    assert.equal(data.controls.length, 6);
     assert.ok(data.controls.every(r => r.left >= 0 && r.right <= data.viewport && r.width >= 24 && r.height >= 24), JSON.stringify(data.controls));
   }
 });

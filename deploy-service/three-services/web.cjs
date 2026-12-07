@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {pipeline} = require('node:stream');
+const {createPublicGateway, isPublicPageRoute} = require('./public-gateway.cjs');
 const {CONTEXT,SIGNATURE,loadProxyKey,makeTrustedProxies,webClient,signedProxyHeaders}=require('../proxy-identity.cjs');
 
 const DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -116,7 +117,7 @@ function createWebServer({
   const normalizedGatewayOptions = gatewayOptions
     ? {maxBodyBytes: bodyLimit, ...gatewayOptions}
     : undefined;
-  const gate = require('./public-gateway.cjs').createPublicGateway(normalizedGatewayOptions);
+  const gate = createPublicGateway(normalizedGatewayOptions);
   if (
     target.protocol !== 'http:' ||
     target.username ||
@@ -213,7 +214,7 @@ function createWebServer({
       res.writeHead(302, {...SECURITY_HEADERS, location: '/', 'cache-control': 'no-store'}).end();
       return;
     }
-    if (route === '/api' || route.startsWith('/api/') || /^\/go\/A\d{3}$/.test(route)) {
+    if (route === '/api' || route.startsWith('/api/') || isPublicPageRoute(route)) {
       // Keep the external Host for same-origin checks; upstream connection is fixed.
       const headers = {...req.headers};
       for (const name of [CONTEXT, SIGNATURE, 'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'cf-connecting-ip']) delete headers[name];

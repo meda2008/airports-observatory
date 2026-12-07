@@ -54,3 +54,8 @@
 2. 确认 Compose 部署启用了网络隔离、`cap_drop: [ALL]` 以及 `/run/secrets/*` 凭据挂载。
 3. 确认 `adminToken` 与 `internalToken` 独立生成且满足 `adminToken !== internalToken`。
 4. 变更代码或文档后，执行 `npm run check` 与 `npm test` 验证语法与安全测试全部通过。
+
+## 新增接口安全边界
+
+- **后台会话与限流**：所有 `/api/admin/*`（含三服务自定义路由）统一支持 `Authorization: Bearer` 与 8 小时 `HttpOnly; SameSite=Strict` 会话 Cookie（`POST /api/admin/auth/login` / `logout`），并共享认证失败 `429` 限流保护。
+- **公开写入与跳转收敛**：公开域名仅额外放行限流的 `POST /api/submissions`（每 IP 每小时 10 次、仅允许公开 HTTPS 域名、自动剥离第三方推广参数）和 `GET /go/:siteId`（仅允许跳转至目录已核验目标，杜绝开放重定向，附 `Referrer-Policy: no-referrer`）。

@@ -102,6 +102,8 @@ D04_TEST_IMAGE="$AIRPORTS_IMAGE" RUN_MEASUREMENT_COMPOSE_VALIDATION=1 \
 - `GET /api/search?criterion=cheap&view=plans&page=1`：按已核实报价查询套餐。
 - `GET /api/changes?page=1&limit=50`：已复核事实变更（`limit` 最大 `200`）。
 - `GET /api/measurement-status`：独立测速模块状态，不代表已有可比较实测。
+- `GET /airports/:id` 和 `GET /guides`：服务端渲染的机场档案与选购专题。
+- `GET /robots.txt`、`GET /sitemap.xml` 和 `GET /llms.txt`：公开索引。可在 API 进程中设置 `PUBLIC_ORIGIN` 指定这些索引和页面的规范网址。
 
 ## 5. 管理发现任务和候选入库
 

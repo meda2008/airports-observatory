@@ -12,8 +12,10 @@ test('collection.cjs runDir rejects undefined and invalid run IDs cleanly', () =
   assert.match(runDir('run_2026-11-28'), /run_2026-11-28$/);
 });
 
-test('collection-engine classify detects WAF CAPTCHA redirect URLs as needs_human_verification', () => {
+test('collection-engine classify detects WAF CAPTCHA, English 404, and continue-to-proceed gates', () => {
   assert.equal(E.classify({url: 'https://example.org/WAF/VERIFY/CAPTCHA?from=%2F', text: ''}), 'needs_human_verification');
+  assert.equal(E.classify({url: 'https://oixcloud.com/user/shop', text: "oixCloud\n404\nThis page doesn't exist\nBack to home"}), 'error_page_observed');
+  assert.equal(E.classify({url: 'https://example.org/shop', text: 'Foo&Friends\n请点击继续访问。\nPlease click continue to proceed.'}), 'requires_terms_confirmation');
 });
 
 test('collection-engine extract supports multi-char symbols, suffixed prices, billing cycles and extended payments while keeping ambiguous symbols null', () => {

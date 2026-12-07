@@ -4,6 +4,7 @@ const {createStore}=require('./store.cjs'),{openCatalogDb}=require('./catalog-db
 const {openMeasurementStore}=require('./measurement-store.cjs'),{createServer,publicFacts}=require('./server.cjs');
 const {authorizedMeasurementWorker,dispatchMeasurementWorker}=require('./measurement-worker-http.cjs');
 const {validateAdminToken}=require('./token-validation.cjs');
+const {isPublicPageRoute}=require('./three-services/public-gateway.cjs');
 const tokenFile=(name,fallback)=>validateAdminToken(fs.readFileSync(process.env[name]||fallback,'utf8'));
 async function readJson(req){return require('../lib/read-utf8-json.cjs').readJsonObject(req,{tooLarge:'internal_payload_too_large',invalid:'internal_payload_invalid'});}
 function createThreeServiceApi({filename,adminToken,internalToken,proxyKey=null,root=path.resolve(__dirname,'..'),startupMode='local-seed',restoreSha256,opsAlertOptions={webhookUrl:''}}={}){
@@ -200,7 +201,7 @@ function createThreeServiceApi({filename,adminToken,internalToken,proxyKey=null,
   if(url.pathname==='/api/admin/discovery'&&req.method==='POST'){
    try{const x=await readJson(req);const result=discovery.enqueue({seedId:x.seedId,actor:x.actor||'admin_entry_discovery'});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));}catch{res.writeHead(409);res.end('{"error":"discovery_request_rejected"}');}return;
   }
-  if(!url.pathname.startsWith('/internal/')){if(url.pathname.startsWith('/api/'))return base(req,res);res.writeHead(404);res.end('Not found');return;}
+  if(!url.pathname.startsWith('/internal/')){if(url.pathname.startsWith('/api/')||isPublicPageRoute(url.pathname))return base(req,res);res.writeHead(404);res.end('Not found');return;}
   const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
   if(req.method!=='POST'||!authorizedMeasurementWorker(req.headers.authorization,internalToken)){send(401,{error:'internal_auth_required'});return;}
   try{

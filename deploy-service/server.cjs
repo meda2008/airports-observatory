@@ -268,13 +268,67 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     catch(error){return send(res,400,{error:safeText(error.message).slice(0,200)});}
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return send(res,405,{error:'仅支持 GET 和 HEAD'});
+   if(route==='/robots.txt'){
+    const seo=require('./seo-geo.cjs');
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.end(req.method==='HEAD'?undefined:seo.renderRobotsTxt({origin:seo.requestOrigin(req, undefined, secureRequest(req))}));
+    return;
+   }
+   if(route==='/sitemap.xml'){
+    const seo=require('./seo-geo.cjs');
+    const items=catalogDb?.publication()?catalogDb.searchExport().catalog:serviceProvider().rawExport().catalog;
+    res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.end(req.method==='HEAD'?undefined:seo.renderSitemapXml({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],lastmod:catalogDb?.publication()?.importedAt}));
+    return;
+   }
+   if(route==='/llms.txt'){
+    const seo=require('./seo-geo.cjs');
+    const base=serviceProvider();
+    const items=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.end(req.method==='HEAD'?undefined:seo.renderLlmsTxt({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:base.evidenceAsOf}));
+    return;
+   }
+   if(/^\/airports\/A\d{3}$/.test(route)){
+    const seo=require('./seo-geo.cjs'),id=route.slice('/airports/'.length);
+    const base=serviceProvider();
+    const record=catalogDb?.publication()
+     ?catalogDb.detail(id,{facts:publicFacts})?.item
+     :base.rawExport().catalog.find(r=>r.id===id);
+    if(!record)return send(res,404,{error:'记录不存在'});
+    const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
+    const outboundRec={...record,officialUrl:record.officialUrl||record.website?.url||record.coreInfo?.website?.url};const link=require('../lib/needs-search.cjs').outbound(outboundRec,verifiedReferralLinks);
+    const html=seo.renderAirportPage({record:{...record,pricing:record.pricing||record.coreInfo?.pricing,payment:record.payment||record.coreInfo?.payment,refund:record.refund||record.coreInfo?.refund,website:record.website||record.coreInfo?.website},link,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.end(req.method==='HEAD'?undefined:html);
+    return;
+   }
+   if(route==='/guides'||route==='/guides/'){
+    const seo=require('./seo-geo.cjs'),base=serviceProvider();
+    const html=seo.renderGuidesIndexPage({origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.end(req.method==='HEAD'?undefined:html);
+    return;
+   }
+   if(route.startsWith('/guides/')){
+    const seo=require('./seo-geo.cjs'),slug=route.slice('/guides/'.length);
+    if(!Object.hasOwn(seo.GUIDES,slug))return send(res,404,{error:'专题不存在'});
+    const base=serviceProvider();
+    const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
+    const engine=catalogSearch||makeNeedsSearch(base);
+    const catalogItems=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
+    const html=seo.renderGuidePage({slug,searchEngine:{search:q=>engine.search(q,verifiedReferralLinks)},catalogItems,outboundFn:require('../lib/needs-search.cjs').outbound,verifiedReferralLinks,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.end(req.method==='HEAD'?undefined:html);
+    return;
+   }
    if(/^\/go\/A\d{3}$/.test(route)){
     const siteId=route.slice('/go/'.length);
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     let record=catalogDb?.detail?.(siteId,{facts:publicFacts})?.item||null;
-    if(!record&&!store?.approvedCandidate?.(siteId)){const s=store?.getSite?.(siteId);if(s)record={id:s.id,officialUrl:s.config?.entryUrl,coreInfo:{website:{url:s.config?.entryUrl}}};}
+    if(!record&&!catalogDb?.publication()&&!store?.approvedCandidate?.(siteId)){const s=store?.getSite?.(siteId);if(s)record={id:s.id,officialUrl:s.config?.entryUrl,coreInfo:{website:{url:s.config?.entryUrl}}};}
     if(!record)return send(res,404,{error:'记录不存在'});
-    const target=require('../lib/needs-search.cjs').outbound(record,verifiedReferralLinks);
+    const outboundRec={...record,officialUrl:record.officialUrl||record.website?.url||record.coreInfo?.website?.url};const target=require('../lib/needs-search.cjs').outbound(outboundRec,verifiedReferralLinks);
     if(!target?.url)return send(res,404,{error:'暂无可用入口'});
     try{store?.recordOutboundClick?.({siteId,linkType:target.type});}catch{}
     res.writeHead(302,{Location:target.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});

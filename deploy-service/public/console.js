@@ -111,7 +111,12 @@ async function reparseRun(run) {
 function actor() { if (!reviewerName) throw new Error('请先登录并填写操作人 / 复核人'); return reviewerName; }
 function action(label, handler, secondary = true) { const b = el('button', label, secondary ? 'button-secondary' : ''); b.type = 'button'; b.addEventListener('click', async () => { b.disabled = true; const epoch = session; try { await handler(); } catch (e) { if (epoch === session) fail(`${label}失败：${e.message}`); } finally { if (epoch === session && b.isConnected) b.disabled = false; } }); return b; }
 async function mutate(url, body, message) { const epoch = session, d = await api(url, { ...body, actor: actor() }); if (epoch !== session) return; record(message); $('#admin-status').textContent = message; await load(false); return epoch === session ? d : undefined; }
-function renderService(d) { const u = d || {}; $('#update-service').replaceChildren(facts(u, [['collectionEnabled', '允许采集'], ['status', '服务状态'], ['queued', '已排队'], ['pendingReview', '待复核'], ['blocked', '受阻'], ['lastHeartbeat', '采集服务心跳']]), el('h3', '资料发布进程'), facts(u.publisher, [['status', '进程状态'], ['lastHeartbeat', '最近心跳']])); }
+function renderService(d) {
+  const u = d || {};
+  $('#kpi-pending-proposals').textContent = u.pendingReview ?? '—';
+  $('#kpi-blocked-jobs').textContent = u.blocked ?? '—';
+  $('#update-service').replaceChildren(facts(u, [['collectionEnabled', '允许采集'], ['status', '服务状态'], ['queued', '已排队'], ['pendingReview', '待复核'], ['blocked', '受阻'], ['lastHeartbeat', '采集服务心跳']]), el('h3', '资料发布进程'), facts(u.publisher, [['status', '进程状态'], ['lastHeartbeat', '最近心跳']]));
+}
 function renderDatabase(db) { const box = $('#database'); box.replaceChildren(facts(db, [['snapshotId', '当前快照'], ['importedAt', '导入时间']])); if (!list(db?.tables).length) { box.append(el('p', '没有返回数据表统计。', 'subtle')); return; } const table = el('table', null, 'data-table'), head = el('thead'), row = el('tr'), body = el('tbody'); row.append(el('th', '数据表'), el('th', '记录数')); head.append(row); for (const t of db.tables) { const tr = el('tr'); tr.append(el('td', show(t.name)), el('td', show(t.count))); body.append(tr); } table.append(head, body); box.append(table); }
 function renderControl(control, runtime) {
   const box = $('#collection-summary'); box.replaceChildren();
@@ -137,9 +142,11 @@ function renderControl(control, runtime) {
 }
 function renderCollectorList() {
   const box = $('#collector-list'); box.replaceChildren();
-  $('#collector-count').textContent = `${collectors.length} 个站点`;
-  if (!collectors.length) box.append(el('p', '没有匹配的站点。', 'subtle'));
-  for (const c of collectors) {
+  const filter = $('#collector-status-filter').value || 'all';
+  const visible = filter === 'all' ? collectors : collectors.filter(c => (c.enabled ?? c.config?.enabled) === (filter === 'enabled'));
+  $('#collector-count').textContent = `${visible.length} / ${collectors.length} 个站点`;
+  if (!visible.length) box.append(el('p', '没有匹配的站点。', 'subtle'));
+  for (const c of visible) {
     const b = el('button', null, 'collector-item' + (c.siteId === selectedId ? ' selected' : ''));
     b.type = 'button';
     b.setAttribute('aria-pressed', String(c.siteId === selectedId));
@@ -190,7 +197,10 @@ function renderSelectedStatus(c) {
   $('#validation-meta').className = 'subtle' + (v && !sameRevision ? ' stale-validation' : '');
   $('#validation-basis').textContent = v ? '资料依据：' + basisLabel(dataBasis(v)) : '资料依据：尚无验证记录';
   const box = $('#validation-matrix'); box.replaceChildren();
-  for (const [label, aliases] of capabilityLabels) {
+  const referral = capabilityValue(v?.capabilities, ['referral']);
+  const labels = referral != null || list(c.config?.fields).includes('referral') || c.config?.referralRoute
+    ? [...capabilityLabels, ['推荐链接', ['referral']]] : capabilityLabels;
+  for (const [label, aliases] of labels) {
     const value = capabilityValue(v?.capabilities, aliases), status = value == null ? '未验证' : typeof value === 'object' ? show(value.status ?? value.outcome ?? value.result) : value === true ? '已验证' : value === false ? '未通过' : String(value), item = el('article', null, 'capability');
     item.append(el('span', label), el('strong', status));
     if (v && !sameRevision) item.append(el('small', '旧配置 / 未绑定当前版本'));
@@ -359,7 +369,7 @@ function proposalCard(p) {
           proposalDetails.delete(id);
           updateReviewBatchButton();
           const publication = result.publication?.status;
-          const message = !approved ? '已拒绝提案 ' + id : publication === 'sync_failed' ? '复核已保存但未发布：请在“资料与发布”重试同步。' : publication === 'published' ? '复核已保存，资料已发布。' : publication === 'unchanged' ? '复核已保存，展示投影无需变更。' : '复核已保存；发布状态未确认，请核对发布服务。';
+          const message = !approved ? '已拒绝提案 ' + id : publication === 'sync_failed' ? '复核已保存但未发布：请在“运营总览”重试同步。' : publication === 'published' ? '复核已保存，资料已发布。' : publication === 'unchanged' ? '复核已保存，展示投影无需变更。' : '复核已保存；发布状态未确认，请核对发布服务。';
           record(message, publication === 'sync_failed');
           await load(false);
           if (epoch !== session) return;
@@ -487,12 +497,14 @@ function clearSession(message, { alert = false, focus = false } = {}) {
   for (const id of ['jobs', 'checkpoints']) rowLists.delete($('#' + id));
   for (const id of ['workspace', 'collector-detail', 'revision-warning', 'batch-results', 'reparse-results', 'batch-review-results', 'candidate-pagination']) $('#' + id).hidden = true;
   $('#collector-empty').hidden = false;
+  $('#collector-status-filter').value = 'all';
+  for (const id of ['kpi-pending-proposals', 'kpi-blocked-jobs', 'kpi-pending-candidates', 'kpi-referral-bound', 'kpi-clicks-30d']) $('#' + id).textContent = '—';
   for (const id of ['auth-form', 'collector-config', 'collector-search', 'referral']) $('#' + id).reset();
   for (const id of ['token', 'reviewer', 'site-search', 'config-entry', 'config-pages', 'config-interval', 'config-fields', 'config-advanced']) $('#' + id).value = '';
   for (const id of ['collector-name', 'collector-meta', 'collector-count', 'proposal-count', 'validation-meta', 'validation-basis', 'revision-warning', 'draft-status', 'toggle-site']) $('#' + id).textContent = '';
   for (const id of ['update-service', 'database', 'jobs', 'checkpoints', 'proposals', 'referral-results', 'candidate-results', 'collector-list', 'collection-summary', 'collection-events', 'validation-matrix', 'batch-results', 'reparse-results', 'batch-review-results', 'events']) $('#' + id).replaceChildren();
   for (const detail of $('#workspace').querySelectorAll('details')) detail.open = false;
-  for (const id of ['sync', 'validate-all']) $('#' + id).disabled = false;
+  for (const id of ['sync', 'validate-all', 'auto-low-risk-review']) $('#' + id).disabled = false;
   const referralButton = $('#referral').querySelector('button');
   if (referralButton) referralButton.disabled = false;
   setEditorBusy(false); updateJobPager(); updateHistoryPagers(); updateCandidatePager(); updateReviewBatchButton(); renderAuth();
@@ -588,7 +600,7 @@ function renderReviewBatch(data) {
   const saved = data.successCount ?? results.filter(r => r.ok).length, failed = data.failedCount ?? results.filter(r => !r.ok).length;
   const publication = data.publication?.status;
   const summary = `批量复核：已保存 ${saved} 条（批准 ${approved} 条，拒绝 ${rejected} 条），失败 ${failed} 条。`;
-  const publishMessage = publication === 'sync_failed' ? '复核已保存但未发布，请在“资料与发布”重试同步。'
+  const publishMessage = publication === 'sync_failed' ? '复核已保存但未发布，请在“运营总览”重试同步。'
     : publication === 'published' ? '资料已发布。' : publication === 'unchanged' ? '展示投影无需变更。'
     : approved > 0 ? '发布状态未确认，请核对发布服务。' : '本次未触发发布。';
   const heading = el('h3', '批量复核结果'); heading.id = 'batch-review-title';
@@ -631,7 +643,25 @@ $('#sync').addEventListener('click', async () => {
   } catch (e) { if (epoch === session) fail('同步失败：' + e.message); }
   finally { if (epoch === session) b.disabled = false; }
 });
-async function referrals() { const epoch = session; try { const d = await api('/api/admin/referrals'); const nodes = []; if (d.coverage) { nodes.push(facts(d.coverage, [['totalSites', '启用站点数'], ['boundCount', '已绑定推荐链接'], ['missingCount', '尚未绑定'], ['originMismatchCount', '域名失配告警']])); if (list(d.coverage.mismatchedSites).length) nodes.push(raw(d.coverage.mismatchedSites, '域名失配站点清单')); if (list(d.coverage.missingSites).length) nodes.push(raw(d.coverage.missingSites, '未绑定推荐链接站点')); } nodes.push(raw(d.items ?? d, '已核验推荐链接完整记录')); $('#referral-results').replaceChildren(...nodes); record('读取已核验推荐链接'); } catch (e) { if (epoch === session) fail('读取推荐链接失败：' + e.message); } }
+async function referrals() {
+  const epoch = session;
+  try {
+    const d = await api('/api/admin/referrals');
+    if (epoch !== session) return;
+    const nodes = [], coverage = d.coverage;
+    $('#kpi-referral-bound').textContent = coverage
+      ? `${coverage.boundCount ?? 0} / ${coverage.totalSites ?? 0}${coverage.originMismatchCount ? '（失配 ' + coverage.originMismatchCount + '）' : ''}`
+      : '—';
+    if (coverage) {
+      nodes.push(facts(coverage, [['totalSites', '启用站点数'], ['boundCount', '已绑定推荐链接'], ['missingCount', '尚未绑定'], ['originMismatchCount', '域名失配告警']]));
+      if (list(coverage.mismatchedSites).length) nodes.push(raw(coverage.mismatchedSites, '域名失配站点清单'));
+      if (list(coverage.missingSites).length) nodes.push(raw(coverage.missingSites, '未绑定推荐链接站点'));
+    }
+    nodes.push(raw(d.items ?? d, '已核验推荐链接完整记录'));
+    $('#referral-results').replaceChildren(...nodes);
+    record('读取已核验推荐链接');
+  } catch (e) { if (epoch === session) fail('读取推荐链接失败：' + e.message); }
+}
 function updateCandidatePager() {
   const text = `第 ${candidatePage} 页`, label = $('#candidates-page');
   if (label.textContent !== text) label.textContent = text;
@@ -649,6 +679,7 @@ async function readCandidatePage(page, epoch) {
     return readCandidatePage(Math.min(effectivePage - 1, lastPage), epoch);
   }
   candidatePage = effectivePage;
+  $('#kpi-pending-candidates').textContent = total ?? '—';
   candidateHasMore = d.hasMore ?? (Number.isSafeInteger(total) ? effectivePage * candidatePageSize < total : items.length === candidatePageSize);
   const nodes = [];
   if (d.counts) nodes.push(facts(d.counts, [['pending', '待审核'], ['approved', '已转正收录'], ['rejected', '已忽略']]));
@@ -703,6 +734,7 @@ $('#referral-stats')?.addEventListener('click', async () => {
   try {
     const d = await api('/api/admin/referrals/stats?days=30');
     if (epoch !== session) return;
+    $('#kpi-clicks-30d').textContent = d.totalClicks ?? '—';
     $('#referral-results').replaceChildren(facts(d, [['days', '统计天数'], ['totalClicks', '总点击次数']]), raw(d, '各站点点击统计'));
     record('读取外链点击统计');
   } catch (e) { if (epoch === session) fail('读取点击统计失败：' + e.message); }
@@ -727,7 +759,7 @@ $('#auto-low-risk-review')?.addEventListener('click', async () => {
   } catch (e) { if (epoch === session) fail('低风险自动放行失败：' + e.message); }
   finally { if (epoch === session) b.disabled = false; }
 });
-$('#referral').addEventListener('submit', async e => { e.preventDefault(); const b = e.target.querySelector('button'), epoch = session; b.disabled = true; try { await api('/api/admin/referrals', Object.fromEntries(new FormData(e.target))); record('推荐链接已通过服务端核验并保存'); $('#admin-status').textContent = '推荐链接已保存。'; await referrals(); } catch (error) { if (epoch === session) fail('推荐链接未保存：' + error.message); } finally { if (epoch === session) b.disabled = false; } });
+$('#referral').addEventListener('submit', async e => { e.preventDefault(); const b = e.target.querySelector('button'), epoch = session; b.disabled = true; try { await api('/api/admin/referrals', Object.fromEntries(new FormData(e.target))); if (epoch !== session) return; record('推荐链接已通过服务端核验并保存'); $('#admin-status').textContent = '推荐链接已保存。'; await referrals(); } catch (error) { if (epoch === session) fail('推荐链接未保存：' + error.message); } finally { if (epoch === session) b.disabled = false; } });
 setInterval(() => {
   if (authenticated && !document.hidden && !loading) return load(false, ++pollCount % 4 === 0);
 }, 15000);
@@ -751,3 +783,20 @@ const initialSession = establishSession();
     apply(docEl.dataset.theme === 'dark' ? 'light' : 'dark');
   });
 })();
+
+$('#collector-status-filter').addEventListener('change', renderCollectorList);
+$('#overview-refresh').addEventListener('click', async () => {
+  const epoch = session;
+  await load(false);
+  if (epoch !== session || !authenticated) return;
+  await Promise.all([
+    loadCandidates(candidatePage),
+    referrals(),
+    (async () => {
+      try {
+        const d = await api('/api/admin/referrals/stats?days=30');
+        if (epoch === session) $('#kpi-clicks-30d').textContent = d.totalClicks ?? '—';
+      } catch (e) { if (epoch === session) fail('读取点击统计失败：' + e.message); }
+    })()
+  ]);
+});

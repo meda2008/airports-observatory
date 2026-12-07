@@ -739,3 +739,27 @@ test('the home route loads individual plan offers, preserves comparison on pagin
   assert.equal(getEl('#plan-comparison').open, false);
   assert.equal(getEl('#plan-selection-count').textContent, '0/3');
 });
+
+test('all-currency comparison shows converted monthly prices without ranking mixed-currency checkout totals', async () => {
+  const {getEl} = createFrontendSandbox({hash: '', fetchHandler: async (url) => {
+    if (url === '/api/stats') return jsonResponse({snapshotId: 'one'});
+    assert.match(url, /^\/api\/search\?/);
+    return jsonResponse({snapshotId: 'one', currency: 'ALL', total: 2, page: 1, pages: 1, items: [
+      {id: 'A001', name: 'USD Fixture', planKey: 'A001-1', plan: {amount: 3, currency: 'USD', billingPeriod: '月付'},
+        comparison: {monthlyAmount: 21, months: 1, referenceCurrency: 'CNY'}},
+      {id: 'A002', name: 'CNY Fixture', planKey: 'A002-1', plan: {amount: 15, currency: 'CNY', billingPeriod: '月付'},
+        comparison: {monthlyAmount: 15, months: 1, referenceCurrency: 'CNY'}}
+    ]});
+  }});
+  await settleFrontend();
+  const rows = getEl('#results').children;
+  assert.equal((JSON.stringify(rows[0]).match(/月均 约 ¥21/g) || []).length, 1);
+  assert.doesNotMatch(JSON.stringify(rows[1]), /月均 ¥15/);
+  for (const row of rows) await findElement(row, el => el.className.includes('offer-toggle')).dispatch('click');
+  await getEl('#open-plan-comparison').dispatch('click');
+  const compare = JSON.stringify(getEl('#plan-comparison-content'));
+  assert.match(compare, /月付 · USD/);
+  assert.match(compare, /月付 · CNY/);
+  assert.match(compare, /最低月均/);
+  assert.doesNotMatch(compare, /最低总价/);
+});
