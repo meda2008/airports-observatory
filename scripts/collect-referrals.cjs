@@ -2,14 +2,18 @@
 /**
  * Compliant batch referral collector for user-owned airport accounts.
  * - Supports V2Board / Xboard (header + cookie forwarding), SSPanel, WHMCS, and Playwright SPA form login.
+ * - Supports authorized email-OTP verification via optional MAILBOX_OTP_URL / emailCodeProvider hook (codes stay in memory only).
  * - Strictly respects access controls: NEVER bypasses Cloudflare challenges, Turnstile, reCAPTCHA, hCaptcha, Geetest, or image CAPTCHAs.
- * - Never prints credentials, tokens, or cookies.
+ * - Never prints credentials, OTP codes, tokens, or cookies.
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { validateEmailCode } = require('../deploy-service/auth.cjs');
 
 const CRED_PATH = process.env.CREDENTIALS_FILE || '/run/secrets/website-credentials.json';
 const SESS_DIR = process.env.STANDALONE_SESSION_DIR || '/collector-state/browser-sessions';
+const MAILBOX_OTP_URL = process.env.MAILBOX_OTP_URL || '';
+const MAILBOX_OTP_TOKEN = process.env.MAILBOX_OTP_TOKEN || '';
 const PREV_PATH = '/collector-state/referral-harvest-v2-20261205.json';
 const OUT_PATH = '/collector-state/referral-harvest-v3-20261205.json';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -89,6 +93,30 @@ function matchCreds(site, credData) {
     } catch {}
   }
   return { creds, altOrigin };
+}
+
+async function requestAuthorizedEmailOtp({ origin, recipient, requestedAt }) {
+  if (!MAILBOX_OTP_URL) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 35000);
+  try {
+    const res = await fetch(MAILBOX_OTP_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(MAILBOX_OTP_TOKEN ? { Authorization: `Bearer ${MAILBOX_OTP_TOKEN}` } : {}),
+      },
+      body: JSON.stringify({ origin, recipient, requestedAt }),
+    });
+    if (!res.ok) return null;
+    const envelope = await res.json();
+    return validateEmailCode(envelope, { origin, recipient, requestedAt, maxClockSkewMs: 5000 });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function detectPageGate(page) {
@@ -236,31 +264,36 @@ async function collectWithPlaywright(browser, site, creds, altOrigin, sessFile) 
 
       let authed = await isLoggedInNow();
 
-      // If not logged in and no password form visible, look for a "登录" / "控制台" link or try /#/login, /auth/login, /login, /clientarea.php
+      // If not logged in, switch away from register pages (2 password fields or /register URL) to login
       if (!authed) {
-        let hasPw = (await page.locator('input[type="password"]').count().catch(() => 0)) > 0;
+        const isRegisterPage = async () => {
+          const u = page.url();
+          const pwN = await page.locator('input[type="password"]').count().catch(() => 0);
+          return /register|signup/i.test(u) || pwN >= 2;
+        };
+        let hasPw = (await page.locator('input[type="password"]').count().catch(() => 0)) === 1 && !(await isRegisterPage());
         if (!hasPw) {
-          const loginLink = page.locator('a, button').filter({ hasText: /^(登录|立即登录|用户登录|会员登录|控制台|用户中心|Sign in|Log in|Login|Client Area)$/i }).first();
+          const loginLink = page.locator('a, button').filter({ hasText: /^(登录|立即登录|已有账号|去登录|返回登录|用户登录|会员登录|控制台|用户中心|Sign in|Log in|Login|Client Area)$/i }).first();
           if (await loginLink.count().catch(() => 0) > 0 && await loginLink.isVisible().catch(() => false)) {
             await loginLink.click().catch(() => {});
             await page.waitForTimeout(2000);
-            hasPw = (await page.locator('input[type="password"]').count().catch(() => 0)) > 0;
+            hasPw = (await page.locator('input[type="password"]').count().catch(() => 0)) === 1 && !(await isRegisterPage());
           }
         }
         if (!hasPw) {
           const curOrig = (() => { try { return new URL(page.url()).origin; } catch { return startOrigin; } })();
-          for (const lp of ['/#/login', '/auth/login', '/login', '/clientarea.php']) {
+          for (const lp of ['/login', '/#/login', '/auth/login', '/clientarea.php', '/user']) {
             try {
               const r = await page.goto(curOrig + lp, { waitUntil: 'domcontentloaded', timeout: 10000 });
               if (!r || r.status() >= 400) continue;
               await page.waitForTimeout(1800);
               const g = await detectPageGate(page);
               if (g) { lastStatus = g; break; }
-              if ((await page.locator('input[type="password"]').count().catch(() => 0)) > 0) {
+              if (await isLoggedInNow()) { authed = true; break; }
+              if ((await page.locator('input[type="password"]').count().catch(() => 0)) === 1) {
                 hasPw = true;
                 break;
               }
-              if (await isLoggedInNow()) { authed = true; break; }
             } catch {}
           }
         }
@@ -269,7 +302,7 @@ async function collectWithPlaywright(browser, site, creds, altOrigin, sessFile) 
           const gateLogin = await detectPageGate(page);
           if (gateLogin) { lastStatus = gateLogin; continue; }
 
-          // Attempt compliant form login (no CAPTCHA bypass)
+          // Attempt compliant form login (no CAPTCHA bypass; optional authorized email-OTP)
           for (const cred of creds) {
             if (!cred.password) continue;
             try {
@@ -279,6 +312,22 @@ async function collectWithPlaywright(browser, site, creds, altOrigin, sessFile) 
 
               await emailInput.fill(cred.email);
               await pwInput.fill(cred.password);
+
+              // If the form explicitly asks for an email verification code (NOT an image captcha), request via authorized mailbox hook
+              const emailCodeInput = page.locator('input[placeholder*="邮箱验证码"], input[name*="email_code" i]').first();
+              if (await emailCodeInput.count().catch(() => 0) > 0 && await emailCodeInput.isVisible().catch(() => false)) {
+                if (!MAILBOX_OTP_URL) { lastStatus = 'email_otp_provider_required'; break; }
+                const sendBtn = page.locator('button, a').filter({ hasText: /发送验证码|获取验证码|Send Code/i }).first();
+                const requestedAt = new Date().toISOString();
+                if (await sendBtn.count().catch(() => 0) > 0) await sendBtn.click().catch(() => {});
+                const otp = await requestAuthorizedEmailOtp({
+                  origin: new URL(page.url()).origin,
+                  recipient: cred.email,
+                  requestedAt,
+                });
+                if (!otp) { lastStatus = 'email_otp_timeout_or_invalid'; break; }
+                await emailCodeInput.fill(otp);
+              }
 
               const submitBtn = page.locator('button[type="submit"], input[type="submit"], button:has-text("登录"), button:has-text("登入"), button:has-text("Login"), button:has-text("Sign in")').first();
               if (await submitBtn.count() > 0) {
