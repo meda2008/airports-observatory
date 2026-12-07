@@ -114,7 +114,7 @@ function selectCollector(c) {
   const config = c.config || {}, advanced = copy(config); for (const key of ['entryUrl', 'maxPages', 'refreshIntervalMs', 'fields']) delete advanced[key];
   $('#config-entry').value = config.entryUrl || ''; $('#config-pages').value = config.maxPages ?? ''; $('#config-interval').value = config.refreshIntervalMs != null ? config.refreshIntervalMs / 86400000 : ''; $('#config-fields').value = list(config.fields).join(', '); $('#config-advanced').value = JSON.stringify(advanced, null, 2); renderSelectedStatus(c); renderCollectorList();
 }
-const capabilityLabels = [['页面可读', ['pageReadable', 'readable', 'pageRead']], ['登录', ['login', 'authentication']], ['套餐提取', ['plans', 'planExtraction', 'pricing']], ['支付信息', ['payment', 'payments']], ['退款条款', ['refund', 'refunds']], ['CF / 验证码断点', ['challenge', 'captcha', 'cloudflare']]];
+const capabilityLabels = [['页面可读', ['pageReadable', 'readable', 'pageRead']], ['登录', ['login', 'authentication']], ['套餐提取', ['plans', 'planExtraction', 'pricing']], ['支付信息', ['payment', 'payments']], ['退款条款', ['refund', 'refunds']], ['推荐链接', ['referral']], ['CF / 验证码断点', ['challenge', 'captcha', 'cloudflare']]];
 function capabilityValue(capabilities, aliases) { if (Array.isArray(capabilities)) return capabilities.find(v => typeof v === 'object' && aliases.includes(v.name || v.key || v.capability)) || null; for (const key of aliases) if (capabilities && Object.hasOwn(capabilities, key)) return capabilities[key]; return null; }
 function renderSelectedStatus(c) {
   if (!draft) return;
