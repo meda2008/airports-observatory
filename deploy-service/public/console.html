@@ -175,8 +175,14 @@
             </div>
           </section>
           <section class="console-panel">
-            <h2>等待处理的访问断点</h2>
-            <p class="subtle">核对页面与处理提示后可从断点重新入队。交互验证仍未通过时保留断点；拒绝、失败和等待状态均保留。</p>
+            <div class="section-heading">
+              <h2>等待处理的访问断点</h2>
+              <div class="console-actions">
+                <button id="clear-open-checkpoints" class="button-secondary" type="button">清除待处理断点</button>
+                <button id="clear-all-checkpoints" class="button-secondary" type="button">清空全部断点</button>
+              </div>
+            </div>
+            <p class="subtle">核对页面与处理提示后可从断点重新入队，或清除已过期的任务断点（清除记录保留在服务端事件日志，不影响已采集证据）。</p>
             <div id="checkpoints"></div>
             <div class="console-actions" role="group" aria-label="断点分页">
               <button id="checkpoints-previous" class="button-secondary" type="button" disabled>上一页</button>

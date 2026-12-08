@@ -309,7 +309,12 @@ function checkpointCard(i) {
   const row = el('article', null, 'job-card'), id = i.id || i.checkpointId;
   row.append(el('strong', `${show(i.siteId)} · ${show(i.type)}`), facts({ ...i, recordedAt: i.createdAt ?? i.observedAt }, [['status', '断点状态'], ['stage', '保留阶段'], ['reason', '受阻原因'], ['recordedAt', '记录时间'], ['requestedAction', '所需操作']]), safeLink(i.url, '打开已记录页面 ↗'));
   const canResume = i.canResume ?? !['resolved', 'cancelled', 'canceled', 'closed', 'completed', 'resumed'].includes(String(i.status).toLowerCase());
-  if (id && canResume) row.append(action('从断点重新入队', () => mutate('/api/admin/collection/checkpoints/' + encodeURIComponent(id) + '/resume', {}, '已提交断点恢复请求；等待执行端验证 ' + id)));
+  if (id) {
+    const actions = el('div', null, 'console-actions');
+    if (canResume) actions.append(action('从断点重新入队', () => mutate('/api/admin/collection/checkpoints/' + encodeURIComponent(id) + '/resume', {}, '已提交断点恢复请求；等待执行端验证 ' + id)));
+    actions.append(action('清除断点', () => mutate('/api/admin/collection/checkpoints/' + encodeURIComponent(id) + '/clear', {}, '已清除任务断点 ' + id)));
+    row.append(actions);
+  }
   row.append(raw(i));
   return row;
 }
@@ -760,6 +765,28 @@ $('#auto-low-risk-review')?.addEventListener('click', async () => {
   finally { if (epoch === session) b.disabled = false; }
 });
 $('#referral').addEventListener('submit', async e => { e.preventDefault(); const b = e.target.querySelector('button'), epoch = session; b.disabled = true; try { await api('/api/admin/referrals', Object.fromEntries(new FormData(e.target))); if (epoch !== session) return; record('推荐链接已通过服务端核验并保存'); $('#admin-status').textContent = '推荐链接已保存。'; await referrals(); } catch (error) { if (epoch === session) fail('推荐链接未保存：' + error.message); } finally { if (epoch === session) b.disabled = false; } });
+async function clearCheckpointsBulk(scope, label, btn) {
+  const promptText = scope === 'all'
+    ? '确定要清空全部任务断点吗？（清除记录将保留在服务端事件日志，不影响已采集证据）'
+    : '确定要清除所有待处理（open / resumed）任务断点吗？';
+  if (typeof window.confirm === 'function' && !window.confirm(promptText)) return;
+  const epoch = session;
+  if (btn) btn.disabled = true;
+  try {
+    const d = await api('/api/admin/collection/checkpoints/clear', { actor: actor(), scope });
+    if (epoch !== session) return;
+    historyPages.checkpoints = { page: 1 };
+    record(`${label}完成：已清除 ${d.cleared ?? 0} 条任务断点`);
+    $('#admin-status').textContent = `已清除 ${d.cleared ?? 0} 条任务断点。`;
+    await load(false);
+  } catch (error) {
+    if (epoch === session) fail(`${label}失败：` + error.message);
+  } finally {
+    if (epoch === session && btn) btn.disabled = false;
+  }
+}
+$('#clear-open-checkpoints')?.addEventListener('click', e => clearCheckpointsBulk('open', '清除待处理断点', e.currentTarget));
+$('#clear-all-checkpoints')?.addEventListener('click', e => clearCheckpointsBulk('all', '清空全部断点', e.currentTarget));
 $('#password-change-form')?.addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.target, btn = $('#password-change-submit'), epoch = session;

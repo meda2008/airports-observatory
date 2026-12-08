@@ -146,6 +146,9 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
   if(site){const who=actor(input.actor),result=site[2]==='config'?control.updateProfile(site[1],{config:input.config,expectedRevision:input.expectedRevision,actor:who}):control.enqueue({siteId:site[1],purpose:site[2]==='collect'?'managed_collection':'validation',actor:who});send(res,site[2]==='config'?200:202,result);return true;}
   const job=route.match(/^\/api\/admin\/collection\/jobs\/([^/]+)\/(cancel|retry)$/);
   if(job){const action=job[2]==='cancel'?control.cancelJob:control.retryJob;send(res,200,action(decodeURIComponent(job[1]),{actor:actor(input.actor)}));return true;}
+  if(route==='/api/admin/collection/checkpoints/clear'){send(res,200,control.clearCheckpoints({siteId:input.siteId,scope:input.scope||'all',actor:actor(input.actor),reason:input.reason}));return true;}
+  const checkpointClear=route.match(/^\/api\/admin\/collection\/checkpoints\/([^/]+)\/clear$/);
+  if(checkpointClear){send(res,200,control.clearCheckpoint(decodeURIComponent(checkpointClear[1]),{actor:actor(input.actor),reason:input.reason}));return true;}
   const checkpoint=route.match(/^\/api\/admin\/collection\/checkpoints\/([^/]+)\/resume$/);
   if(checkpoint){send(res,202,control.resumeCheckpoint(decodeURIComponent(checkpoint[1]),{actor:actor(input.actor)}));return true;}
   return false;
