@@ -1133,7 +1133,7 @@ function renderDetail(item, billingPeriod, egress) {
   titleGroup.append(badgeRow, title);
 
   const actionGroup = el('div', null, 'detail-action-group');
-  const visit = outLink(safeItem.link?.url, '访问网站', safeItem.link?.type === 'verified_user_referral');
+  const visit = outLink(safeItem.link?.url, '访问网站', safeItem.link?.type === 'verified_user_referral', safeItem.id);
   if (visit.tagName === 'A') visit.className = 'button';
   actionGroup.append(visit);
   if (safeItem.link?.type === 'verified_user_referral') {

@@ -59,7 +59,9 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
    const {extractPrimaryReferralUrl}=require('../lib/referral-extractor.cjs');
    for(const c of accepted){
     if(c.kind!=='authorized_account_page')continue;
-    const hit=extractPrimaryReferralUrl({body:c.body,siteOrigin:profile.config.entryUrl});
+    let captureOrigin=profile.config.entryUrl;
+    try{captureOrigin=new URL(c.url).origin;}catch{}
+    const hit=extractPrimaryReferralUrl({body:c.body,siteOrigin:captureOrigin})||extractPrimaryReferralUrl({body:c.body,siteOrigin:profile.config.entryUrl});
     if(hit){observedReferral={url:hit,capture:c};break;}
    }
   }
