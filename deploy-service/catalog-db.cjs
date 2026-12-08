@@ -8,6 +8,7 @@ const {makeNeedsSearch,outbound,planUnitPrices,paymentKeys,parsePaymentFilter}=r
 const {importedReferrals,referralSnapshot}=require('./store.cjs');
 const {displayNameFor,presentationFor,preferredRows}=require('../lib/catalog-presentation.cjs');
 const {customerSummary,representativePlan}=require('../lib/customer-summary.cjs');
+const {buildConciseDisplay}=require('../lib/concise-display.cjs');
 const {publicUrl}=require('./public-url.cjs');
 const {allSourceIds,assess}=require('../scripts/export-current-inventory.cjs');
 const json=JSON.stringify,parse=JSON.parse,hash=s=>crypto.createHash('sha256').update(s).digest('hex');
@@ -228,10 +229,11 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
     const {pricing,payment,refund,speed,stability,operatingHistory}=row.coreInfo;
     const plan=representativePlan(pricing?.plans||[]);
     const core={pricing:{plans:plan?[plan]:[]},payment,refund,speed,stability,operatingHistory};
-    const {price,paymentMethods,refund:refundText,speed:rate,stability:reliability,operatingAge,operatingAgeLabel,speedContext}=customerSummary(core,facts(core));
-    return {...identity,summary:{price,paymentMethods,refund:refundText,speed:rate,stability:reliability,operatingAge,operatingAgeLabel,...(speedContext?{speedContext:{dateLabel:speedContext.dateLabel,testedAt:speedContext.testedAt,network:speedContext.network}}:{})}};
+    const summaryObj=customerSummary(core,facts(core));
+    const {price,paymentMethods,refund:refundText,speed:rate,stability:reliability,operatingAge,operatingAgeLabel,speedContext}=summaryObj;
+    return {...identity,summary:{price,paymentMethods,refund:refundText,speed:rate,stability:reliability,operatingAge,operatingAgeLabel,display:buildConciseDisplay(core,summaryObj),...(speedContext?{speedContext:{dateLabel:speedContext.dateLabel,testedAt:speedContext.testedAt,network:speedContext.network}}:{})}};
    }
-   const f=facts(row.coreInfo),result={...f,...identity,summary:customerSummary(row.coreInfo,f),fields:{...fields.get(row.id),referral:referralField(link)},sourceCount:counts.get(row.id)||0};
+   const f=facts(row.coreInfo),summaryObj={...customerSummary(row.coreInfo,f),display:buildConciseDisplay(row.coreInfo,customerSummary(row.coreInfo,f))},result={...f,...identity,summary:summaryObj,fields:{...fields.get(row.id),referral:referralField(link)},sourceCount:counts.get(row.id)||0};
    if(detail&&f.pricing?.plans)result.pricing={...f.pricing,plans:f.pricing.plans.map((plan,index)=>{
     const unitPrices=planUnitPrices(row.coreInfo.pricing?.plans?.[index]);
     return unitPrices?{...plan,unitPrices}:plan;
