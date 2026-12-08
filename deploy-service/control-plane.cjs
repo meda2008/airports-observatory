@@ -44,7 +44,7 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
   if(!input.checkpoint)try{extracted=require('../collection/url-collectors/index.cjs').extractKnown(accepted.filter(c=>!['verification_checkpoint','auth_checkpoint'].includes(c.kind)),{recordId:siteId,prior:base,sourceRefs:retainedSourceRefs(catalogDb,siteId)})||extracted;}catch{extractionError=true;}
   if(sharedPriceProof&&extracted.patch?.pricing)extracted.patch.pricing={...extracted.patch.pricing,sharedOriginalMaterial:sharedPriceProof,currentQuoteRevalidated:false};
   const partition=require('../lib/current-capture-fields.cjs').partitionCurrentCaptureFields(Object.fromEntries(Object.entries(extracted.patch||{}).filter(([key])=>(lease.publicReferencesOnly?profile.config.publicReferenceFields:profile.config.fields).includes(key))),accepted);const rawPatch=partition.accepted;
-  const patch=require('../lib/site-price-business-diff.cjs').changesForSite(siteId,base,rawPatch);
+  const patch=require('../lib/concise-display.cjs').enrichCollectedPatch(require('../lib/site-price-business-diff.cjs').changesForSite(siteId,base,rawPatch),{prior:base});
   if(!base.website?.url&&!input.checkpoint&&!trustedRetained&&!lease.publicReferencesOnly&&profile.config.publicOnly===true&&profile.config.fields.includes('website')){
    const candidate=store.approvedCandidate?.(siteId);
    const origin=candidate&&new URL(candidate.url).origin;

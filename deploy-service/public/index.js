@@ -113,7 +113,7 @@ function preferredPricing(item) {
 function relatedPriceNotice(p) {
   const box = el('section', null, 'related-price-notice');
   box.append(el('h2', '同名新站已有套餐'), el('p', p.message || ''));
-  const a = el('a', '查看 ' + p.preferredRecordId + ' 已有套餐 →', 'button');
+  const a = el('a', '查看新站已有套餐 →', 'button');
   a.href = '#/airport/' + p.preferredRecordId;
   box.append(a);
   return box;
@@ -167,7 +167,7 @@ function appendLink(container, item) {
   const link = item?.link || {};
   const box = el('div', null, 'card-actions');
   const preferred = preferredPricing(item);
-  const detail = el('a', preferred ? '查看 ' + preferred.preferredRecordId + ' 已有套餐' : '查看套餐', 'button button-secondary');
+  const detail = el('a', preferred ? '查看新站套餐' : '查看套餐', 'button button-secondary');
   detail.href = detailHref(preferred?.preferredRecordId || item?.id, preferred ? null : item?.summary?.price?.billingPeriod);
   rememberDetailLink(detail);
   box.append(detail);
@@ -182,8 +182,9 @@ function appendLink(container, item) {
 
 function metric(label, value) {
   const n = el('div', null, 'metric');
-  const isMuted = !value || /暂无/.test(value);
-  n.append(el('span', label), el('strong', value || '暂无数据', isMuted ? 'muted' : ''));
+  const text = value || '无';
+  const isMuted = !value || text === '无' || /暂无/.test(text);
+  n.append(el('span', label), el('strong', text, isMuted ? 'muted' : ''));
   return n;
 }
 
@@ -200,23 +201,30 @@ function networkText(value) {
   return parts.filter((p) => !parts.some((q) => q !== p && p.length <= 4 && q.startsWith(p))).join(' · ');
 }
 
-function overview(item) {
+function displayOf(item) {
+  const d = item?.summary?.display || item?.display;
+  if (d && typeof d === 'object') return d;
   const s = item?.summary || {};
+  return {
+    speed: '无',
+    stability: '无',
+    operatingHistory: '无',
+    refund: s.refund ? conciseText(s.refund) : '无',
+    paymentMethods: list(s.paymentMethods).map((m) => conciseText(m)).filter(Boolean),
+    payment: list(s.paymentMethods).map((m) => conciseText(m)).filter(Boolean).join(' · ') || '无',
+    quota: s.price?.quota ? conciseText(s.price.quota) : '无',
+    billingPeriod: s.price?.billingPeriod || '待确认'
+  };
+}
+
+function overview(item) {
+  const d = displayOf(item);
   const n = el('div', null, 'metrics');
-  for (const [k, label] of [
-    ['speed', '速度'],
-    ['stability', '稳定性'],
-    ['operatingAge', s.operatingAgeLabel || '运营年限']
-  ]) {
-    const m = metric(label, s[k]);
-    if (k === 'speed' && s.speedContext) {
-      const ctxText = [s.speedContext.dateLabel || shortDate(s.speedContext.testedAt), networkText(s.speedContext.network)]
-        .filter(Boolean)
-        .join(' · ');
-      if (ctxText) m.append(el('small', ctxText, 'metric-context'));
-    }
-    n.append(m);
-  }
+  n.append(
+    metric('速度', d.speed || '无'),
+    metric('稳定性', d.stability || '无'),
+    metric('运营历史', d.operatingHistory || '无')
+  );
   return n;
 }
 
@@ -351,6 +359,7 @@ function performanceNotes(s = {}) {
 
 function catalogCard(item) {
   const s = item?.summary || {};
+  const d = displayOf(item);
   const preferred = preferredPricing(item);
   const card = el('article', null, 'service-card');
 
@@ -358,22 +367,21 @@ function catalogCard(item) {
   const title = el('a', item?.name || '未命名机场', 'card-title');
   title.href = detailHref(item?.id, s.price?.billingPeriod);
   rememberDetailLink(title);
-  const badge = el('span', item?.id || '', 'record-badge');
-  topRow.append(title, badge);
+  topRow.append(title);
   card.append(topRow);
 
   const priceBlock = el('div', null, 'price-block');
   const price = el('p', null, 'price-preview');
   price.append(
     el('strong', preferred ? preferred.headline : priceText(s.price)),
-    el('span', s.price && !preferred ? ' / ' + (s.price.billingPeriod || '周期待确认') : '')
+    el('span', s.price && !preferred ? ' / ' + (d.billingPeriod || s.price.billingPeriod || '待确认') : '')
   );
   priceBlock.append(price);
   if (s.price?.currency) {
     priceBlock.append(el('small', currencyText(s.price), 'currency-label'));
   }
   priceBlock.append(
-    el('p', preferred ? '旧入口记录，归属待核；查看已收录的新站套餐。' : conciseText(s.price?.quota) || '流量暂无数据', 'quota')
+    el('p', preferred ? '旧入口记录，请查看新站套餐' : (d.quota && d.quota !== '无' ? d.quota : '流量无'), 'quota')
   );
   if (!preferred && s.price?.unitPrices) {
     const units = el('div', null, 'unit-prices');
@@ -385,11 +393,11 @@ function catalogCard(item) {
   card.append(overview(item));
 
   const payment = el('div', null, 'card-line');
-  payment.append(el('span', '支付方式', 'line-label'), el('p', list(s.paymentMethods).map((m) => conciseText(m)).filter(Boolean).join(' · ') || '暂无数据', 'payment-text'));
+  payment.append(el('span', '支付', 'line-label'), el('p', d.payment || '无', 'payment-text'));
   card.append(payment);
 
   const refund = el('div', null, 'card-line');
-  refund.append(el('span', '退款条件', 'line-label'), el('p', conciseText(s.refund) || '暂无数据', 'refund-text'));
+  refund.append(el('span', '退款', 'line-label'), el('p', d.refund || '无', 'refund-text'));
   card.append(refund);
 
   appendLink(card, item);
@@ -733,7 +741,7 @@ function offerRow(item, currency) {
   const row = el('article', null, 'offer-row');
   const identity = el('div', null, 'offer-identity');
   const link = offerDetailLink(item, 'offer-name');
-  identity.append(link, el('p', [item.plan?.name, item.plan?.quota].map(conciseText).filter(Boolean).join(' · ') || '流量暂无数据'));
+  identity.append(link, el('p', [conciseText(item.plan?.name), item.display?.quota && item.display.quota !== '无' ? item.display.quota : conciseText(item.plan?.quota)].filter(Boolean).join(' · ') || '流量无'));
   const showMonthly = price.monthly !== '暂无数据' && (item.comparison?.months !== 1 || price.converted);
   const periodNote = showMonthly ? `${price.period} · 月均 ${price.monthly}` : price.period;
   const total = offerMetric('套餐总价', price.original, periodNote);
@@ -832,9 +840,9 @@ function renderPlanComparison() {
     const {prices} = offer;
     return {
       ...offer,
-      quota: item.plan?.quota || '暂无数据',
-      payment: item.paymentSummary || '详见详情页',
-      refund: item.refundSummary || '详见详情页',
+      quota: (item.display?.quota && item.display.quota !== '无' ? item.display.quota : conciseText(item.plan?.quota)) || '无',
+      payment: item.display?.payment || conciseText(item.paymentSummary) || '无',
+      refund: item.display?.refund || conciseText(item.refundSummary) || '无',
       id: item.id || null,
       link: item.link || null,
       totalCurrency: item.plan?.currency,
@@ -1125,8 +1133,7 @@ function renderDetail(item, billingPeriod, egress) {
   const titleGroup = el('div', null, 'detail-title-group');
   const badgeRow = el('div', null, 'detail-badges');
   badgeRow.append(
-    el('span', safeItem.id || '', 'record-badge'),
-    el('span', safeItem.primary ? '主目录记录' : '补充记录', 'record-scope-tag')
+    el('span', safeItem.primary ? '主目录' : '补充记录', 'record-scope-tag')
   );
   const title = el('h1', safeItem.name || '未命名机场');
   title.tabIndex = -1;
@@ -1155,15 +1162,19 @@ function renderDetail(item, billingPeriod, egress) {
 
   root.append(performanceNotes(s), egressResults(egress));
 
+  const d = displayOf(safeItem);
   const facts = el('section', null, 'key-facts');
-  for (const [label, value] of [
-    ['支付方式', list(s.paymentMethods).join(' · ') || '暂无数据'],
-    ['退款条件', s.refund || '暂无数据']
-  ]) {
-    const box = el('div', null, 'key-fact');
-    box.append(el('h2', label), el('p', value));
-    facts.append(box);
+  const payBox = el('div', null, 'key-fact');
+  payBox.append(el('h2', '支付方式'), el('p', d.payment || '无'));
+  facts.append(payBox);
+  const refBox = el('div', null, 'key-fact');
+  refBox.append(el('h2', '退款条件'), el('p', d.refund || '无'));
+  if (s.refund && s.refund !== d.refund && s.refund.length > 16) {
+    const more = el('details', null, 'plan-conditions');
+    more.append(el('summary', '查看条款说明'), el('p', s.refund));
+    refBox.append(more);
   }
+  facts.append(refBox);
   root.append(facts);
 
   const section = el('section', null, 'plans-section');
@@ -1239,8 +1250,8 @@ function renderDetail(item, billingPeriod, egress) {
       row.append(
         name,
         price,
-        el('td', p.quota || '暂无数据'),
-        el('td', Number.isFinite(p.maxDevices) && p.maxDevices > 0 ? p.maxDevices + '台' : p.deviceLimit || '暂无数据')
+        el('td', p.conciseQuota || conciseText(p.quota) || '无'),
+        el('td', Number.isFinite(p.maxDevices) && p.maxDevices > 0 ? p.maxDevices + '台' : conciseText(p.deviceLimit) || '无')
       );
       return row;
     });
@@ -1267,7 +1278,7 @@ function renderDetail(item, billingPeriod, egress) {
   )) {
     const related = el('section', null, 'related-candidate-section');
     related.append(el('h2', '已收录的同名服务（归属待核）'));
-    const a = el('a', (r.recordName || r.recordId) + ' · 查看已有套餐', 'button button-secondary');
+    const a = el('a', (r.recordName || '同名服务') + ' · 查看已有套餐', 'button button-secondary');
     a.href = '#/airport/' + r.recordId;
     related.append(el('p', r.limitation || ''), a);
     root.append(related);
@@ -1303,7 +1314,7 @@ async function loadDetail(view, {background = false} = {}) {
     view.rendered = true;
     view.failed = false;
     view.snapshotId = d.snapshotId ?? snapshot;
-    document.title = (d.item.name || view.id) + ' · 航向';
+    document.title = (d.item.name || '机场详情') + ' · 航向';
     if (!observedSnapshot) applySnapshotMeta(d);
   } catch (e) {
     if (!isCurrent()) return;
@@ -1549,7 +1560,7 @@ if (typeof setInterval === 'function') {
       if (!res.ok) throw new Error(body.error || `提交失败（HTTP ${res.status}）`);
       if (body.duplicate) {
         status.textContent = body.existingSiteId
-          ? `该域名已在目录中（${body.existingSiteId}），无需重复提交。`
+          ? '该域名已在目录中，无需重复提交。'
           : '该域名已提交过；如需补正，请填写更新后的入口或说明。';
       } else {
         status.textContent = '已提交成功，进入管理员审核候选池。';
