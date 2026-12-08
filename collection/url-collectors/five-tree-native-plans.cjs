@@ -1,9 +1,10 @@
 'use strict';
-const crypto=require('node:crypto'),origin='https://t01.xiaomicf.com',url=origin+'/v1/p_getPlanList';
+const crypto=require('node:crypto'),origin='https://t01.xiaomicf.com',url=origin+'/v1/p_getPlanList',guestUrl='https://a04.xiaomiaffa01.cc/api/v1/guest/plan/fetch';
 function extract(s,{recordId,prior={}}={}){
- if(recordId!=='A053'||s.url!==url||!s.evidenceId||!Number.isFinite(Date.parse(s.observedAt))||s.metadata?.representation!=='original_native_plan_http_json')return null;
- let v,ranges;try{v=JSON.parse(s.body);const header=/^\s*\{\s*"status"\s*:\s*1\s*,\s*"code"\s*:\s*100\s*,\s*"msg"\s*:\s*"done"\s*,\s*"data"\s*:\s*(?=\[)/.exec(s.body);if(!header)return null;const start=header[0].length,end=s.body.lastIndexOf(']');if(!/^\s*}\s*$/.test(s.body.slice(end+1)))return null;ranges=require('./json-array-object-ranges.cjs').dataObjectRanges('{"data":'+s.body.slice(start,end+1)+'}').map(r=>({...r,start:r.start+start-8,end:r.end+start-8}));}catch{return null;}
- if(v.code!==100||v.status!==1||!Array.isArray(v.data)||!v.data.length||v.data.length>30)return null;
+ if(recordId!=='A053'||![url,guestUrl].includes(s.url)||!s.evidenceId||!Number.isFinite(Date.parse(s.observedAt))||s.metadata?.representation!=='original_native_plan_http_json')return null;
+ let v,ranges;try{v=JSON.parse(s.body);const isGuest=s.url===guestUrl;const header=isGuest?/"data"\s*:\s*(?=\[)/.exec(s.body):/^\s*\{\s*"status"\s*:\s*1\s*,\s*"code"\s*:\s*100\s*,\s*"msg"\s*:\s*"done"\s*,\s*"data"\s*:\s*(?=\[)/.exec(s.body);if(!header)return null;const start=header.index+header[0].length,end=s.body.lastIndexOf(']');if(end<=start||(!isGuest&&!/^\s*}\s*$/.test(s.body.slice(end+1))))return null;ranges=require('./json-array-object-ranges.cjs').dataObjectRanges('{"data":'+s.body.slice(start,end+1)+'}').map(r=>({...r,start:r.start+start-8,end:r.end+start-8}));}catch{return null;}
+ const validEnvelope=s.url===guestUrl?(v.status==='success'&&Array.isArray(v.data)):(v.code===100&&v.status===1&&Array.isArray(v.data));
+ if(!validEnvelope||!v.data.length||v.data.length>30)return null;
  const hash=crypto.createHash('sha256').update(s.body).digest('hex');if(s.sha256&&s.sha256!==hash)return null;
  const plans=[];for(const {value:r,quote,start}of ranges){if(r.show!==1)continue;if(typeof r.name!=='string'||!Number.isSafeInteger(r.month_price)||r.month_price<=0)return null;
   const quota=/每月\s*(\d+)G流量/.exec(r.content||'');

@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const PORTAL='https://a04.xiaomiaffa01.cc',BASE='https://t01.xiaomicf.com/v1/',RECIPE='five_tree_native_readonly',CONFIRMATION='user_reply_call_09d049825cfc4c85bdbaedc7677da7be';
+const PORTAL='https://a04.xiaomiaffa01.cc',BASE='https://t01.xiaomicf.com/v1/',GUEST_PLANS=PORTAL+'/api/v1/guest/plan/fetch',RECIPE='five_tree_native_readonly',CONFIRMATION='user_reply_call_09d049825cfc4c85bdbaedc7677da7be';
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 function configured(c){try{return c.recordId==='A053'&&c.readOnlyRecipe===RECIPE&&new URL(c.entryUrl).origin===PORTAL&&c.allowedHosts.includes('t01.xiaomicf.com')&&c.businessApiConsent?.contract===RECIPE&&c.businessApiConsent.confirmation===CONFIRMATION&&c.businessApiConsent.login===true&&c.businessApiConsent.readOnly===true&&Object.keys(c.businessApiConsent).sort().join(',')==='confirmation,contract,login,readOnly,recordedAt'&&Number.isFinite(Date.parse(c.businessApiConsent.recordedAt));}catch{return false;}}
 function parse(body){if(typeof body!=='string'||body.length>250000)throw Error('five_tree_response_size');let v;try{v=JSON.parse(body);}catch{throw Error('five_tree_non_json_or_challenge');}if(!v||Array.isArray(v)||typeof v!=='object')throw Error('five_tree_invalid_envelope');return v;}
@@ -21,8 +21,22 @@ async function collectNative({config,credential,sessionDir,beforePage=async()=>{
   fs.writeFileSync(path.join(journal,operation+'-'+crypto.randomUUID()+'.json'),JSON.stringify({url:endpoint,status:r.status,body,observedAt}),{flag:'wx',mode:0o600});
   if(r.status!==200)throw Error('five_tree_http_failure');return {body,value:parse(body),observedAt,url:endpoint};
  }
- try{
-  const control=await call('control');if(!denied(control.value))throw Error('five_tree_protected_read_not_verified');
+  try{
+  let control;
+  try{control=await call('control');}catch(err){
+   if(err.message!=='five_tree_http_failure')throw err;
+   await beforePage();const left=jobBudgetMs-(clock()-started);if(left<1000)throw Error('five_tree_budget_exhausted');
+   const gr=await transport(GUEST_PLANS,{redirect:'error',signal:AbortSignal.timeout(Math.min(left,14000))}),gbody=await gr.text(),gobs=new Date(clock()).toISOString();
+   fs.writeFileSync(path.join(journal,'guest-plans-'+crypto.randomUUID()+'.json'),JSON.stringify({url:GUEST_PLANS,status:gr.status,body:gbody,observedAt:gobs}),{flag:'wx',mode:0o600});
+   if(gr.status!==200)throw Error('five_tree_http_failure');
+   const gv=parse(gbody);
+   if(gv.status!=='success'||!Array.isArray(gv.data)||!gv.data.length||gv.data.length>30)throw Error('five_tree_plan_schema_changed');
+   if([credential.email,credential.password].some(x=>x&&gbody.includes(x)))throw Error('five_tree_private_quote_rejected');
+   priceRequests++;
+   captures.push({url:GUEST_PLANS,body:gbody,observedAt:gobs,kind:'operator_visible_page',metadata:{representation:'original_native_plan_http_json',portalOrigin:PORTAL,operation:'read_guest_quote_only',authenticationObserved:false}});
+   return {captures,checkpoint:null,capabilities:{login:{status:'not_verified'},nativeApi:{status:'verified',authenticatedCheck:'public_guest_plan_fetch',sessionMode:'public_guest',recovered:false,signinRequests:0,accessRequests:0,priceRequests,accountIdentityVerified:false}},ordersCreated:0,paymentExecuted:false,browser:'service_native_api'};
+  }
+  if(!denied(control.value))throw Error('five_tree_protected_read_not_verified');
   async function signin(){if(signinRequests++)throw Error('five_tree_login_retry_limit');const a=await call('login');if(!accepted(a.value)||typeof a.value.data?.auth_data!=='string'||!a.value.data.auth_data)throw Error('five_tree_authentication_rejected');state={binding,auth:a.value.data.auth_data};}
   if(!state)await signin();let p=await call('plans');priceRequests++;
   if(denied(p.value)&&signinRequests===0){await signin();recovered=true;p=await call('plans');priceRequests++;}
