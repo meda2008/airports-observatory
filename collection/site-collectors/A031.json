@@ -107,7 +107,7 @@
   ],
   "collectPerformanceReferences": true,
   "readOnlyRecipe": "heibao_native_api_readonly",
-  "webEgress": "authenticated_local_proxy",
+  "webEgress": "direct",
   "nativeApiContract": {
     "mode": "normal_auth_and_readonly",
     "noRegistration": true,
