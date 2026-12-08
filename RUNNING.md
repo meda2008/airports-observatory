@@ -119,3 +119,8 @@ node scripts/discover-new-airports.cjs --db /path/to/airports.sqlite --interval-
 ```
 
 定时进程立即运行一次，随后按指定分钟数执行（范围 `1`–`10080`），停止进程即可停调度。每次结果写标准输出，失败写标准错误并在下一周期重试；单次运行遇到参数错误返回 `2`，遇到搜索、输入、存储故障或候选入库拒绝返回 `1`。成功但无新候选仍返回 `0`。
+
+## 采集器运行边界（后台托管 vs 手工运维 CLI）
+
+- **后台托管主干（`/console` + `standalone-worker` + `standalone-collector.cjs`）**：生产常规采集与定时巡检入口，逐站读取 `collection/site-collectors/<siteId>.json` 与后台配置（支持 `fields` 中启用 `referral`、`referralRoute` 与 `useMasterAccountFallback`），遇 Cloudflare / 验证码按断点停机不绕过。
+- **手工运维 CLI（`scripts/collect-referrals.cjs`、`scripts/admit-harvested-referrals.cjs`、`scripts/backfill-missing-fields.cjs`）**：仅用于批量排查、离线留存证据挖掘或专项补齐，不替代后台托管调度。

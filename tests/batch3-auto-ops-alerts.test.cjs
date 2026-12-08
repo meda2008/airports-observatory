@@ -65,7 +65,9 @@ test('publication alerts reach only an isolated HTTPS fixture, including failure
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'publication-alert-fixture-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const key = path.join(dir, 'key.pem'), cert = path.join(dir, 'cert.pem'), config = path.join(dir, 'webhook-url');
-  const generated = spawnSync('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
+  const opensslConf = path.join(dir, 'openssl.cnf');
+  fs.writeFileSync(opensslConf, '[req]\ndistinguished_name=dn\n[dn]\n');
+  const generated = spawnSync('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-config',opensslConf,'-subj','/CN=localhost',
     '-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert], {encoding:'utf8',timeout:10000});
   if (generated.error?.code === 'ENOENT') return t.skip('OpenSSL unavailable for isolated HTTPS fixture');
   assert.equal(generated.status, 0, generated.stderr);

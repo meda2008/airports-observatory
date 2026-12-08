@@ -88,6 +88,10 @@ const escapeMarkdown = text => text.replace(/[&<>]/g, c => ({'&': '&amp;', '<': 
 
 if (require.main === module) {
   const [, , filename, mode] = process.argv;
+  if (!filename) {
+    console.error('Usage: node .github/ci/report-test-gaps.cjs <tap-file|-> [--require-browser-coverage]');
+    process.exit(2);
+  }
   const {counts, gaps, files, fallbackFiles} = summarize(fs.readFileSync(filename === '-' ? 0 : filename, 'utf8'));
   if (mode === '--require-browser-coverage') {
     if (!counts.tests || counts.tests !== counts.pass || gaps.length) throw new Error('Chromium browser regressions must run and pass without skips');
