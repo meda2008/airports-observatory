@@ -137,3 +137,4 @@ modules.unshift(require('./xxyun-native-payment.cjs'));
 modules.unshift(require('./speedcat-public-terms.cjs'));
 
 modules.unshift(require('./night-native-payment.cjs'));
+modules.unshift(require('./v2board-generic-native-plans.cjs'));
