@@ -194,3 +194,84 @@ test('catalogDb, frontend rendering, and SSR pages hide visible record IDs and r
 
   db.close();
 });
+
+function renderDetailInVm(item) {
+  const vm = require('node:vm');
+  const make = (tag) => ({
+    tag,
+    tagName: String(tag || '').toUpperCase(),
+    textContent: '',
+    children: [],
+    append(...n) { this.children.push(...n); },
+    replaceChildren(...n) { this.children = n; },
+    setAttribute() {},
+    addEventListener() {},
+    value: ''
+  });
+  const ctx = {URL, URLSearchParams, document: {createElement: make}};
+  vm.createContext(ctx);
+  const js = fs.readFileSync(path.join(__dirname, '../deploy-service/public/index.js'), 'utf8').split("$('#search').addEventListener")[0];
+  vm.runInContext(js + ';this.renderDetail=renderDetail;', ctx);
+  return ctx.renderDetail(item);
+}
+const flattenNode = (n) => (n && typeof n === 'object' ? [n.textContent || '', ...(n.children || []).flatMap(flattenNode)].join('\n') : String(n || ''));
+
+test('detail page declutters notes, omits empty egress and 币种待确认, and uses 无 for empty plan rows', () => {
+  const ctx = {renderDetail: renderDetailInVm};
+  const minimal = ctx.renderDetail({
+    id: 'A001',
+    name: '极简详情机场',
+    primary: true,
+    summary: {
+      display: {
+        speed: '无',
+        stability: '无',
+        operatingHistory: '无',
+        refund: '无',
+        payment: '无',
+        quota: '无',
+        billingPeriod: ''
+      }
+    },
+    pricing: {plans: []},
+    link: {}
+  });
+  const flatMinimal = flattenNode(minimal);
+  assert.ok(!flatMinimal.includes('主目录'), 'should not show 主目录 badge');
+  assert.ok(!flatMinimal.includes('补充记录'), 'should not show 补充记录 badge');
+  assert.ok(!flatMinimal.includes('出口 IP 实测'), 'should omit empty egress section');
+  assert.ok(!flatMinimal.includes('历史测速与说明'), 'should omit empty notes section');
+  assert.ok(!flatMinimal.includes('周期待确认'), 'should not show 周期待确认');
+  assert.ok(flatMinimal.includes('无'), 'empty plan table should show 无');
+
+  const withNotesAndSymbolOnly = ctx.renderDetail({
+    id: 'A002',
+    name: '符号计价机场',
+    summary: {
+      price: {
+        name: '基础版',
+        amount: 20,
+        currency: null,
+        currencySymbol: '¥',
+        billingPeriod: '',
+        unitPrices: {currency: null, currencySymbol: '¥', costPerGB: 0.2, dailyAmount: 0.66, dayBasis: '365_day_year'}
+      },
+      speedContext: {description: '历史参考测速说明'}
+    },
+    pricing: {
+      plans: [{
+        name: '基础版',
+        amount: 20,
+        currency: null,
+        currencySymbol: '¥',
+        billingPeriod: '',
+        unitPrices: {currency: null, currencySymbol: '¥', costPerGB: 0.2, dailyAmount: 0.66, dayBasis: '365_day_year'}
+      }]
+    },
+    link: {}
+  });
+  const flatNotes = flattenNode(withNotesAndSymbolOnly);
+  assert.ok(!flatNotes.includes('币种待确认'), 'should never show 币种待确认');
+  assert.ok(!flatNotes.includes('周期待确认'), 'should never show 周期待确认');
+  assert.ok(flatNotes.includes('历史测速与说明'), 'verbose notes should be wrapped in collapsible details');
+});

@@ -218,7 +218,7 @@ function renderAirportPage({record, link, origin, evidenceAsOf}) {
             </tr>`
         )
         .join('\n')
-    : '            <tr><td colspan="5">暂无已核验的公开套餐标价。</td></tr>';
+    : '            <tr><td colspan="5">无</td></tr>';
 
   const bodyHtml = `
     <div class="detail-nav">
@@ -232,7 +232,7 @@ function renderAirportPage({record, link, origin, evidenceAsOf}) {
           <h1>${escapeHtml(name)}</h1>
         </div>
         <div class="detail-action-group">
-          ${outboundHref ? `<a class="button" href="${escapeHtml(outboundHref)}" target="_blank" rel="${outboundRel}">${isReferral ? '推荐直达官网 ↗' : '访问官网 ↗'}</a>` : '<span class="button-disabled">暂无可用入口</span>'}
+          ${outboundHref ? `<a class="button" href="${escapeHtml(outboundHref)}" target="_blank" rel="${outboundRel}">${isReferral ? '推荐直达官网 ↗' : '访问官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}
           ${isReferral ? '<small class="affiliate-note">包含已披露的用户推荐链接</small>' : ''}
         </div>
       </div>
