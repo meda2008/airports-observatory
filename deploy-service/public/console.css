@@ -1193,3 +1193,19 @@
 }
 
 .overview-actions { margin: 0; }
+
+.password-change-box {
+  width: 100%;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.password-change-box summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+.password-change-box form {
+  margin-top: 12px;
+}

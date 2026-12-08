@@ -219,7 +219,7 @@ function createPublicGateway({
     }
 
     const managementApi = route.startsWith('/api/admin/');
-    const shell = new Set(['/', '/console', '/console.html', '/console.js', '/console.css', '/public-directory']);
+    const shell = new Set(['/', '/console', '/console.html', '/console.js', '/console.css', '/index.css', '/public-directory']);
     if (!managementApi && !shell.has(route)) return respond(res, 404, {error: 'not_found'});
     if (route === '/public-directory' && ['GET', 'HEAD'].includes(req.method)) {
       const target = verifiedFrontendOrigin || (webHosts.length ? 'https://' + webHosts[0] : null);
@@ -237,7 +237,8 @@ function createPublicGateway({
     }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const {origin, 'sec-fetch-site': fetchSite} = req.headers;
-      if ((basic && !origin) || (origin && origin !== 'https://' + adminHost) || (fetchSite && fetchSite !== 'same-origin')) {
+      const expectedOrigin = 'https://' + (req.headers.host || adminHost).toLowerCase();
+      if ((basic && !origin) || (origin && origin !== 'https://' + adminHost && origin !== expectedOrigin) || (fetchSite && fetchSite !== 'same-origin')) {
         return respond(res, 403, {error: 'cross_site_write_rejected'});
       }
     }

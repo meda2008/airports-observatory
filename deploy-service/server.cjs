@@ -61,12 +61,19 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
   if(!origin)return !requireOrigin||fetchSite==='same-origin';
   try{return origin===new URL((secureRequest(req)?'https://':'http://')+req.headers.host).origin;}catch{return false;}
  }
+ const verifyAdminSecret=raw=>{
+  if(typeof raw!=='string'||!raw)return false;
+  if(store?.getAdminPasswordHash?.())return store.verifyAdminPassword(raw);
+  const pBuf=Buffer.from(raw),eBuf=Buffer.from(adminToken||'');
+  return eBuf.length>0&&pBuf.length===eBuf.length&&crypto.timingSafeEqual(pBuf,eBuf);
+ };
  const authorizedRequests=new WeakMap();
  function authorizeAdmin(req,res){
   if(authorizedRequests.has(req))return authorizedRequests.get(req);
-  if(!adminToken){send(res,503,{error:'管理员接口未配置'});return null;}
-  const provided=Buffer.from(req.headers.authorization||''),expected=Buffer.from('Bearer '+adminToken);
-  const bearerOk=provided.length===expected.length&&crypto.timingSafeEqual(provided,expected);
+  if(!adminToken&&!store?.getAdminPasswordHash?.()){send(res,503,{error:'管理员接口未配置'});return null;}
+  const authHeader=String(req.headers.authorization||'');
+  const bearerRaw=authHeader.startsWith('Bearer ')?authHeader.slice(7):'';
+  const bearerOk=bearerRaw?verifyAdminSecret(bearerRaw):false;
   const cookieSession=bearerOk?null:getAdminSession(req);
   if(!bearerOk&&!cookieSession){
    const lim=adminFailLimiter(clientIp(req));
@@ -134,11 +141,10 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
      if(!sameOriginWrite(req))return send(res,403,{error:'cross_site_write_rejected'});
      let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch{return send(res,400,{error:'无效 JSON'});}
      const rawToken=typeof input.token==='string'?input.token:typeof input.password==='string'?input.password:'';
-     const pBuf=Buffer.from(rawToken),eBuf=Buffer.from(adminToken);
-     if(pBuf.length!==eBuf.length||!crypto.timingSafeEqual(pBuf,eBuf)){
+     if(!verifyAdminSecret(rawToken)){
       const lim=adminFailLimiter(clientIp(req));
       if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
-      return send(res,401,{error:'管理员令牌无效'});
+      return send(res,401,{error:'管理员密码或令牌无效'});
      }
      const reviewer=String(input.reviewer||input.username||'admin').trim().slice(0,100)||'admin';
      const sid=crypto.randomBytes(32).toString('hex'),expiresAt=Date.now()+SESSION_TTL_MS;
@@ -158,7 +164,17 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const auth=authorizeAdmin(req,res);if(!auth)return;
     const {bearerOk,cookieSession}=auth;
     if(route==='/api/admin/auth/session'&&req.method==='GET'){
-     return send(res,200,{authenticated:true,mode:bearerOk?'bearer':'session_cookie',reviewer:cookieSession?.reviewer||null,expiresAt:cookieSession?new Date(cookieSession.expiresAt).toISOString():null});
+     return send(res,200,{authenticated:true,mode:bearerOk?'bearer':'session_cookie',reviewer:cookieSession?.reviewer||null,expiresAt:cookieSession?new Date(cookieSession.expiresAt).toISOString():null,customPasswordSet:Boolean(store?.getAdminPasswordHash?.())});
+    }
+    if(route==='/api/admin/auth/password'&&req.method==='POST'){
+     if(!store?.setAdminPassword)return send(res,503,{error:'持久存储不可用'});
+     let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch{return send(res,400,{error:'无效 JSON'});}
+     const cur=typeof input.currentPassword==='string'?input.currentPassword:'',next=typeof input.newPassword==='string'?input.newPassword:'';
+     if(!verifyAdminSecret(cur))return send(res,401,{error:'当前密码或令牌不正确'});
+     if(next.length<12||next.length>200)return send(res,400,{error:'新密码长度须为 12 至 200 位'});
+     const saved=store.setAdminPassword(next);
+     for(const sid of [...adminSessions.keys()])if(!cookieSession||sid!==cookieSession.sid)adminSessions.delete(sid);
+     return send(res,200,{updated:true,updatedAt:saved.updatedAt});
     }
     if(!store)return send(res,503,{error:'持久存储不可用'});
     if(route.startsWith('/api/admin/measurements')){try{if(await require('./measurement-api.cjs').handleMeasurementApi({req,res,url,send,measurements:measurementStore,catalogStore:store}))return;}catch(e){return send(res,e instanceof SyntaxError?400:409,{error:'measurement_request_rejected'});}}

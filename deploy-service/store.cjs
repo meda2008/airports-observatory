@@ -77,7 +77,8 @@ function createStore({filename,now=()=>Date.now()}={}){
  CREATE TABLE IF NOT EXISTS referral_revocations(site_id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS candidate_airports(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,hostname TEXT NOT NULL UNIQUE,source TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',assigned_site_id TEXT,submitted_at TEXT NOT NULL,reviewed_at TEXT,reviewer TEXT);
  CREATE INDEX IF NOT EXISTS candidate_airports_status ON candidate_airports(status,submitted_at DESC);
- CREATE TABLE IF NOT EXISTS outbound_clicks(site_id TEXT NOT NULL,link_type TEXT NOT NULL,day TEXT NOT NULL,clicks INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(site_id,link_type,day));`);
+ CREATE TABLE IF NOT EXISTS outbound_clicks(site_id TEXT NOT NULL,link_type TEXT NOT NULL,day TEXT NOT NULL,clicks INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(site_id,link_type,day));
+ CREATE TABLE IF NOT EXISTS admin_credentials(id INTEGER PRIMARY KEY CHECK(id=1),password_hash TEXT NOT NULL,salt TEXT NOT NULL,updated_at INTEGER NOT NULL);`);
  // Upgrade prior local databases without promoting legacy links to verified status.
  if(!db.prepare('PRAGMA table_info(referrals)').all().some(c=>c.name==='evidence_id'))db.exec('ALTER TABLE referrals ADD COLUMN evidence_id TEXT REFERENCES evidence(id)');
  db.exec('CREATE TABLE IF NOT EXISTS service_heartbeats(name TEXT PRIMARY KEY,status TEXT NOT NULL,details_json TEXT NOT NULL,updated_at TEXT NOT NULL)');
@@ -350,6 +351,22 @@ function createStore({filename,now=()=>Date.now()}={}){
   }
   return {approvedCount:approved.length,skippedCount:skipped.length,approved,skipped};
  }
- return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,admitCollectedReferrals,batchSetReferrals,recordOutboundClick,listOutboundClickStats,autoApproveLowRiskProposals,submitCandidate,listCandidates,reviewCandidate,approvedCandidate,listApprovedCandidates,close:()=>db.close()};
+ function getAdminPasswordHash(){return db.prepare('SELECT password_hash AS passwordHash,salt,updated_at AS updatedAt FROM admin_credentials WHERE id=1').get()||null;}
+ function setAdminPassword(newPassword){
+  if(typeof newPassword!=='string'||newPassword.length<12||newPassword.length>200)throw Error('新密码长度须为 12 至 200 位');
+  const salt=crypto.randomBytes(16).toString('hex');
+  const derived=crypto.scryptSync(newPassword,salt,64,{N:16384,r:8,p:1}).toString('hex');
+  const at=now();
+  tx(()=>{db.prepare('INSERT INTO admin_credentials(id,password_hash,salt,updated_at) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET password_hash=excluded.password_hash,salt=excluded.salt,updated_at=excluded.updated_at').run(derived,salt,at);});
+  return {updatedAt:iso(at)};
+ }
+ function verifyAdminPassword(candidate){
+  const row=getAdminPasswordHash();
+  if(!row||typeof candidate!=='string'||!candidate)return false;
+  const derived=crypto.scryptSync(candidate,row.salt,64,{N:16384,r:8,p:1});
+  const stored=Buffer.from(row.passwordHash,'hex');
+  return derived.length===stored.length&&crypto.timingSafeEqual(derived,stored);
+ }
+ return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,admitCollectedReferrals,batchSetReferrals,recordOutboundClick,listOutboundClickStats,autoApproveLowRiskProposals,submitCandidate,listCandidates,reviewCandidate,approvedCandidate,listApprovedCandidates,getAdminPasswordHash,setAdminPassword,verifyAdminPassword,close:()=>db.close()};
 }
 module.exports={createStore,WEEK,performanceSourceIds,importedReferrals,referralSnapshot};

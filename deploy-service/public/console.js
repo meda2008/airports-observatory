@@ -760,6 +760,27 @@ $('#auto-low-risk-review')?.addEventListener('click', async () => {
   finally { if (epoch === session) b.disabled = false; }
 });
 $('#referral').addEventListener('submit', async e => { e.preventDefault(); const b = e.target.querySelector('button'), epoch = session; b.disabled = true; try { await api('/api/admin/referrals', Object.fromEntries(new FormData(e.target))); if (epoch !== session) return; record('推荐链接已通过服务端核验并保存'); $('#admin-status').textContent = '推荐链接已保存。'; await referrals(); } catch (error) { if (epoch === session) fail('推荐链接未保存：' + error.message); } finally { if (epoch === session) b.disabled = false; } });
+$('#password-change-form')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, btn = $('#password-change-submit'), epoch = session;
+  const data = Object.fromEntries(new FormData(form));
+  if (data.newPassword !== data.confirmPassword) { fail('两次输入的新密码不一致。'); return; }
+  if (String(data.newPassword || '').length < 12) { fail('新密码长度至少需要 12 位。'); return; }
+  btn.disabled = true;
+  try {
+    await api('/api/admin/auth/password', { currentPassword: data.currentPassword, newPassword: data.newPassword });
+    if (epoch !== session) return;
+    form.reset();
+    const box = $('#password-change-box');
+    if (box) box.open = false;
+    record('管理员密码已更新，其他设备会话已失效');
+    $('#admin-status').textContent = '管理员密码已更新。下次登录请使用新密码。';
+  } catch (error) {
+    if (epoch === session) fail('修改密码失败：' + error.message);
+  } finally {
+    if (epoch === session) btn.disabled = false;
+  }
+});
 setInterval(() => {
   if (authenticated && !document.hidden && !loading) return load(false, ++pollCount % 4 === 0);
 }, 15000);

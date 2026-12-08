@@ -34,6 +34,15 @@
       <div id="auth-session" class="session-actions" hidden>
         <p id="session-reviewer"></p>
         <button id="disconnect" class="button-secondary" type="button" disabled>退出并清除会话</button>
+        <details id="password-change-box" class="password-change-box">
+          <summary>修改管理员密码</summary>
+          <form id="password-change-form" method="post" autocomplete="off">
+            <label for="current-password">当前密码 / 令牌<input id="current-password" name="currentPassword" type="password" autocomplete="current-password" required></label>
+            <label for="new-password">新密码（12–200位）<input id="new-password" name="newPassword" type="password" minlength="12" maxlength="200" autocomplete="new-password" required></label>
+            <label for="confirm-password">确认新密码<input id="confirm-password" name="confirmPassword" type="password" minlength="12" maxlength="200" autocomplete="new-password" required></label>
+            <button id="password-change-submit" type="submit">保存新密码</button>
+          </form>
+        </details>
       </div>
       <p id="auth-help" class="subtle">令牌仅用于登录。登录后使用短期会话，刷新可继续操作；请在共享设备上主动退出。此处不填写站点账号或密码。</p>
     </section>
