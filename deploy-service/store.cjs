@@ -17,9 +17,12 @@ function referralTargets(db){
   ${profiles?`CASE WHEN p.site_id IS NOT NULL THEN json_extract(p.config_json,'$.enabled') ELSE s.enabled END`:'s.enabled'} AS enabled FROM sites s ${profiles?'LEFT JOIN collector_profiles p ON p.site_id=s.id':''} ORDER BY s.id`).all():[];
  return {published:new Map(published.map(r=>[r.id,r])),sites:new Map(sites.map(r=>[r.id,r]))};
 }
+const VERIFIED_REFERRAL_PORTALS=(()=>{const m=new Map();try{for(const s of require('../collection/official-entry-recovery.json').sites)if(s.recordId&&s.verifiedPortal)m.set(s.recordId,s.verifiedPortal);}catch{}try{for(const s of require('./two-site-native-login.cjs').specs)if(s.recordId&&s.portal)m.set(s.recordId,s.portal);}catch{}return m;})();
 function referralAuthority(url,id,{published,sites}){
  const u=referralUrl(url);
  if(u?.protocol!=='https:')return {status:'unverified_legacy'};
+ const verifiedPortal=VERIFIED_REFERRAL_PORTALS.get(id);
+ if(verifiedPortal&&u.origin===verifiedPortal)return {status:'verified_user_referral'};
  // Neither a stale seed config nor an unpublished profile change can make a
  // referral valid for a different origin from the current public entry.
  const authorities=[['published',published.get(id)],['profile',sites.get(id)]].filter(([,target])=>target);
@@ -161,7 +164,8 @@ function createStore({filename,now=()=>Date.now()}={}){
   return tx(()=>{
    if(referralAuthority(url,siteId,referralTargets(db)).status!=='verified_user_referral')throw Error('Referral origin mismatch');
    const evidence=db.prepare('SELECT * FROM evidence WHERE id=? AND site_id=?').get(evidenceId,siteId);
-   if(!evidence||evidence.kind!=='authorized_account_page'||!evidence.body.includes(url))throw Error('Referral URL absent from bound evidence');
+   const urlInEvidence=!!evidence&&(evidence.body.includes(url)||require('../lib/referral-extractor.cjs').extractReferralUrls({body:evidence.body,siteOrigin:u.origin}).includes(url));
+   if(!evidence||evidence.kind!=='authorized_account_page'||!urlInEvidence)throw Error('Referral URL absent from bound evidence');
    if(referralUrl(evidence.url)?.origin!==u.origin)throw Error('Referral evidence origin mismatch');
    db.prepare('INSERT INTO referrals(site_id,url,disclosure,updated_at,evidence_id) VALUES(?,?,?,?,?) ON CONFLICT(site_id) DO UPDATE SET url=excluded.url,disclosure=excluded.disclosure,updated_at=excluded.updated_at,evidence_id=excluded.evidence_id').run(siteId,url,disclosure,now(),evidenceId);
    return localReferral(db.prepare(LOCAL_REFERRAL_QUERY+' WHERE r.site_id=?').get(siteId));
