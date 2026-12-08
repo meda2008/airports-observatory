@@ -136,7 +136,7 @@ function currencyText(p) {
 function planText(p) {
   return !p || !Number.isFinite(p.amount)
     ? '暂无报价'
-    : priceText(p) + (currencyText(p) ? ' ' + currencyText(p) : '') + ' / ' + (p.billingPeriod || '周期待确认');
+    : priceText(p) + (currencyText(p) ? ' ' + currencyText(p) : '') + (p.concisePeriod || p.billingPeriod ? ' / ' + (p.concisePeriod || p.billingPeriod) : '');
 }
 
 function appendUnitPrices(container, prices) {
@@ -152,7 +152,6 @@ function appendUnitPrices(container, prices) {
     line.title = label === '每 GB' ? '按套餐标价和对应周期流量计算' : isEstimate ? '自然月按 365 天一年折算' : '按套餐写明的有效天数计算';
     container.append(line);
   }
-  if (!prices.currency) container.append(el('small', '币种待确认', 'unit-price-note'));
 }
 
 function unitPriceText(prices, key) {
@@ -213,7 +212,7 @@ function displayOf(item) {
     paymentMethods: list(s.paymentMethods).map((m) => conciseText(m)).filter(Boolean),
     payment: list(s.paymentMethods).map((m) => conciseText(m)).filter(Boolean).join(' · ') || '无',
     quota: s.price?.quota ? conciseText(s.price.quota) : '无',
-    billingPeriod: s.price?.billingPeriod || '待确认'
+    billingPeriod: s.price?.billingPeriod || ''
   };
 }
 
@@ -374,7 +373,7 @@ function catalogCard(item) {
   const price = el('p', null, 'price-preview');
   price.append(
     el('strong', preferred ? preferred.headline : priceText(s.price)),
-    el('span', s.price && !preferred ? ' / ' + (d.billingPeriod || s.price.billingPeriod || '待确认') : '')
+    el('span', s.price && !preferred && (d.billingPeriod || s.price.billingPeriod) ? ' / ' + (d.billingPeriod || s.price.billingPeriod) : '')
   );
   priceBlock.append(price);
   if (s.price?.currency) {
@@ -1131,13 +1130,9 @@ function renderDetail(item, billingPeriod, egress) {
 
   const headBar = el('div', null, 'detail-head-bar');
   const titleGroup = el('div', null, 'detail-title-group');
-  const badgeRow = el('div', null, 'detail-badges');
-  badgeRow.append(
-    el('span', safeItem.primary ? '主目录' : '补充记录', 'record-scope-tag')
-  );
   const title = el('h1', safeItem.name || '未命名机场');
   title.tabIndex = -1;
-  titleGroup.append(badgeRow, title);
+  titleGroup.append(title);
 
   const actionGroup = el('div', null, 'detail-action-group');
   const visit = outLink(safeItem.link?.url, '访问网站', safeItem.link?.type === 'verified_user_referral', safeItem.id);
@@ -1160,7 +1155,15 @@ function renderDetail(item, billingPeriod, egress) {
     root.append(relatedPriceNotice(preferred));
   }
 
-  root.append(performanceNotes(s), egressResults(egress));
+  const notes = performanceNotes(s);
+  if (notes.children.length) {
+    const notesBox = el('details', null, 'detail-notes-collapse');
+    notesBox.append(el('summary', '历史测速与说明'), notes);
+    root.append(notesBox);
+  }
+  if (list(egress).length) {
+    root.append(egressResults(egress));
+  }
 
   const d = displayOf(safeItem);
   const facts = el('section', null, 'key-facts');
@@ -1244,7 +1247,7 @@ function renderDetail(item, billingPeriod, egress) {
       const conditions = planConditions(p, pricing);
       if (conditions) name.append(conditions);
       const price = el('td', priceText(p), 'table-price');
-      price.append(el('small', ' / ' + (p.billingPeriod || '周期待确认')));
+      if (p.concisePeriod || p.billingPeriod) price.append(el('small', ' / ' + (p.concisePeriod || p.billingPeriod)));
       if (p.currency) price.append(el('small', currencyText(p), 'currency-label'));
       appendUnitPrices(price, p.unitPrices);
       row.append(
@@ -1256,7 +1259,7 @@ function renderDetail(item, billingPeriod, egress) {
       return row;
     });
     if (!rows.length) {
-      const empty = el('td', '暂无报价', 'empty-state');
+      const empty = el('td', '无', 'empty-state');
       empty.colSpan = 4;
       const row = el('tr');
       row.append(empty);
