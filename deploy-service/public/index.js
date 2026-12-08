@@ -377,6 +377,9 @@ function catalogCard(item) {
     el('span', s.price && !preferred ? ' / ' + (d.billingPeriod || s.price.billingPeriod || '待确认') : '')
   );
   priceBlock.append(price);
+  if (s.price?.currency) {
+    priceBlock.append(el('small', currencyText(s.price), 'currency-label'));
+  }
   priceBlock.append(
     el('p', preferred ? '旧入口记录，请查看新站套餐' : (d.quota && d.quota !== '无' ? d.quota : '流量无'), 'quota')
   );
