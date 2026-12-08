@@ -4,12 +4,12 @@ function extract(snapshot,{prior={}}={}){
  if(new URL(snapshot.url).origin!==origin)throw Error('collector_origin_mismatch');
  const core=prior.coreInfo||prior,old=core.pricing||{},body=snapshot.body||snapshot.text||'',observedAt=snapshot.observedAt||snapshot.capturedAt,sourceIds=[snapshot.evidenceId].filter(Boolean);
  const banner='所有套餐无到期时间，仅以流量为唯一计费值。套餐流量会自动叠加到总流量！';
- if(new URL(snapshot.url).pathname==='/shop'&&body.includes(banner)&&body.includes('月付 · 季付 · 年付')&&body.includes('按月重置流量'))return{pricing:{...old,scopeConflicts:[{quote:banner,conflictsWith:'同页套餐卡列月付/季付/年付和按月重置；配置页也有三个计费周期。实际期限与重置执行待核，不能由顶部泛化文案推定不限时。',observedAt,sourceIds}]}};
+ if(new URL(snapshot.url).pathname==='/shop'&&body.includes(banner)&&body.includes('月付 · 季付 · 年付')&&body.includes('按月重置流量'))return{pricing:{...old,sourceIds:[...new Set([...(old.sourceIds||[]),...sourceIds])],scopeConflicts:[{quote:banner,conflictsWith:'同页套餐卡列月付/季付/年付和按月重置；配置页也有三个计费周期。实际期限与重置执行待核，不能由顶部泛化文案推定不限时。',observedAt,sourceIds}]}};
  if(body.includes('套餐调整通知')&&body.includes('初级会员：150GB / 200Mbps')&&body.includes('中级会员：300GB / 300Mbps')&&body.includes('高级会员：600GB / 500Mbps')&&body.includes('※ 已购套餐在当前周期内不受影响，续费后按新标准执行。')){
   const start=body.indexOf('为保障晚高峰线路质量'),end=body.indexOf('※ 已购套餐在当前周期内不受影响，续费后按新标准执行。');if(start<0)return null;
   const quote=body.slice(start,end+'※ 已购套餐在当前周期内不受影响，续费后按新标准执行。'.length);
   const notice={quote,observedAt,sourceIds,effectiveScope:'站方称已购套餐当前周期不受影响，续费后执行新标准；公告未给绝对生效日期。',performanceMeasured:false};
-  const patch={pricing:{...old,changeNotices:[...(old.changeNotices||[]).filter(n=>n.quote!==quote),notice]}};
+  const patch={pricing:{...old,sourceIds:[...new Set([...(old.sourceIds||[]),...sourceIds])],changeNotices:[...(old.changeNotices||[]).filter(n=>n.quote!==quote),notice]}};
   if(body.includes('充值赠送活动已结束。'))patch.promotions=[...(core.promotions||[]).filter(p=>p.summary!=='站方公告称充值赠送活动已结束。'),{status:'operator_announced_ended',code:null,summary:'站方公告称充值赠送活动已结束。',quote:'充值赠送活动已结束。',conditions:['仅描述该充值赠送活动，不代表所有优惠结束。'],active:false,expiresAt:null,observedAt,sourceIds,sourceUrl:snapshot.url,affiliateBinding:null,expiryVerified:false,checkoutVerified:false}];
   return patch;
  }
