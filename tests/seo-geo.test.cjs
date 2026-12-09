@@ -204,11 +204,13 @@ test('social links (X and YouTube) appear in index.html, JSON-LD sameAs, and SSR
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'deploy-service', 'public', 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('href="https://x.com/willi29230"'));
   assert.ok(indexHtml.includes('href="https://www.youtube.com/@vigor-gpt"'));
-  assert.ok(indexHtml.includes('"sameAs":["https://x.com/willi29230","https://www.youtube.com/@vigor-gpt"]'));
+  assert.ok(indexHtml.includes('href="https://www.tiktok.com/@meda.williams"'));
+  assert.ok(indexHtml.includes('"sameAs":["https://x.com/willi29230","https://www.youtube.com/@vigor-gpt","https://www.tiktok.com/@meda.williams"]'));
 
   const guidesHtml = seoGeo.renderGuidesIndexPage({origin: 'https://vpn.vigorai.top', evidenceAsOf: '2026-12-09'});
   assert.ok(guidesHtml.includes('href="https://x.com/willi29230"'));
   assert.ok(guidesHtml.includes('href="https://www.youtube.com/@vigor-gpt"'));
+  assert.ok(guidesHtml.includes('href="https://www.tiktok.com/@meda.williams"'));
 });
 
 test('Google AdSense helpers validate client/slot, render ads.txt, and web.cjs injects AdSense on public / only', async () => {
