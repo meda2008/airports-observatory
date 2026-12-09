@@ -130,6 +130,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
  }
  const server=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  if(secureRequest(req)||String(req.headers['x-forwarded-proto']||'').split(',')[0].trim().toLowerCase()==='https')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
   try{
    const url=new URL(req.url,'http://localhost'),route=url.pathname;
    if((req.method==='GET'||req.method==='HEAD')&&route==='/public-directory'){res.writeHead(302,{Location:'/'});return res.end();}

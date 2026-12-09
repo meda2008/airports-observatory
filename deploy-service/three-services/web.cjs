@@ -32,6 +32,13 @@ const SECURITY_HEADERS = {
   'referrer-policy': 'strict-origin-when-cross-origin',
   'x-content-type-options': 'nosniff'
 };
+const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
+
+function securityHeadersFor(req, access, trusted) {
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const isHttps = Boolean(req?.socket?.encrypted || proto === 'https' || access?.admin || (trusted && webClient(req, trusted).secure));
+  return isHttps ? {...SECURITY_HEADERS, 'strict-transport-security': HSTS_HEADER_VALUE} : SECURITY_HEADERS;
+}
 
 function sendJsonError(res, status, message, extraHeaders = {}) {
   if (res.headersSent) {
@@ -180,7 +187,7 @@ function createWebServer({
       }
       const report = (code, value) => {
         if (res.destroyed) return;
-        res.writeHead(code, {...SECURITY_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
+        res.writeHead(code, {...securityHeadersFor(req, access, trusted), 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
         res.end(req.method === 'HEAD' ? undefined : JSON.stringify(value));
       };
       if (route === '/health') return report(200, {status: 'ok', service: 'web'});
@@ -211,7 +218,7 @@ function createWebServer({
     }
 
     if (route === '/public-directory' && ['GET', 'HEAD'].includes(req.method)) {
-      res.writeHead(302, {...SECURITY_HEADERS, location: '/', 'cache-control': 'no-store'}).end();
+      res.writeHead(302, {...securityHeadersFor(req, access, trusted), location: '/', 'cache-control': 'no-store'}).end();
       return;
     }
     if (route === '/api' || route.startsWith('/api/') || isPublicPageRoute(route)) {
@@ -256,7 +263,7 @@ function createWebServer({
             if (vary && responseHeaders.vary && responseHeaders.vary !== '*') {
               responseHeaders.vary = `${vary}, ${responseHeaders.vary}`;
             }
-            for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+            for (const [k, v] of Object.entries(securityHeadersFor(req, access, trusted))) {
               if (!Object.hasOwn(responseHeaders, k)) responseHeaders[k] = v;
             }
             res.writeHead(response.statusCode, responseHeaders);
@@ -339,7 +346,7 @@ function createWebServer({
       return;
     }
     const assetHeaders = {
-      ...SECURITY_HEADERS,
+      ...securityHeadersFor(req, access, trusted),
       'content-type': loaded.type,
       'cache-control': access?.admin ? 'private, no-cache' : 'no-cache',
       etag: loaded.etag
@@ -360,4 +367,4 @@ if (require.main === module) {
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close(() => process.exit(0)));
 }
 
-module.exports = {createWebServer, SECURITY_HEADERS, createStaticAssetLoader, sendJsonError};
+module.exports = {createWebServer, SECURITY_HEADERS, HSTS_HEADER_VALUE, securityHeadersFor, createStaticAssetLoader, sendJsonError};
