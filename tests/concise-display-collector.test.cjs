@@ -275,3 +275,42 @@ test('detail page declutters notes, omits empty egress and 币种待确认, and 
   assert.ok(!flatNotes.includes('周期待确认'), 'should never show 周期待确认');
   assert.ok(flatNotes.includes('历史测速与说明'), 'verbose notes should be wrapped in collapsible details');
 });
+
+test('refund normalizer classifies live subscription-change, usually-nonrefundable, and quality-exception clauses without ellipsis', () => {
+  assert.equal(
+    normalizeRefundDisplay({
+      status: 'stated_terms_not_execution_verified',
+      summary: '当前官网客户端的订阅变更弹窗写明：旧订阅被新订阅覆盖，剩余时长不退款，新订阅立即生效。仅适用于更换订阅，普通购买退款政策仍未知。'
+    }),
+    '换订不退'
+  );
+  assert.equal(
+    normalizeRefundDisplay({
+      status: 'stated_terms_not_execution_verified',
+      summary: '当前Forest取消政策3.3称按条款取消时通常不退已付/预付费，先排除3.2无故终止，又称Forest终止时所有预付费不退，适用范围存在内在冲突。普通用户主动退款的期限、金额和流程未说明。'
+    }),
+    '通常不退'
+  );
+  assert.equal(
+    normalizeRefundDisplay({
+      status: 'stated_terms_not_execution_verified',
+      summary: '当前帮助FAQ称一经购买均不退款；同次读取的ToS 8.4仍保留普遍且可复现质量问题的例外，页面适用优先级未明确。'
+    }),
+    '仅故障可退'
+  );
+});
+
+test('HSTS header is configured in Caddyfile and emitted by web gateway on HTTPS / admin requests only', () => {
+  const {securityHeadersFor, HSTS_HEADER_VALUE} = require('../deploy-service/three-services/web.cjs');
+  const caddy = fs.readFileSync(path.join(__dirname, '../deploy-service/Caddyfile'), 'utf8');
+  assert.match(caddy, /Strict-Transport-Security "max-age=31536000; includeSubDomains"/);
+
+  const plainHttp = securityHeadersFor({headers: {}, socket: {encrypted: false}}, null, null);
+  assert.equal(plainHttp['strict-transport-security'], undefined);
+
+  const forwardedHttps = securityHeadersFor({headers: {'x-forwarded-proto': 'https'}, socket: {encrypted: false}}, null, null);
+  assert.equal(forwardedHttps['strict-transport-security'], HSTS_HEADER_VALUE);
+
+  const adminHttps = securityHeadersFor({headers: {}, socket: {encrypted: false}}, {admin: true}, null);
+  assert.equal(adminHttps['strict-transport-security'], HSTS_HEADER_VALUE);
+});
