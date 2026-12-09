@@ -164,7 +164,7 @@ ${adsenseBlock ? `${adsenseBlock}
       <div class="footer-brand">
         <span class="brand-title">航向</span>
         <p>价格与条款以各站点实际结算页为准；部分入口含已披露的用户推荐链接。</p>
-        <p><a href="/guides">全部选购专题</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/alipay">支付宝</a> · <a href="/guides/usdt">USDT</a> · <a href="/guides/refund">退款政策</a></p>
+        <p><a href="/guides">全部选购专题</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/multi-device">多设备</a> · <a href="/guides/refund">退款政策</a></p>
       </div>
       ${renderSocialLinksHtml()}
     </div>
@@ -190,8 +190,9 @@ function renderAirportPage({record, link, origin, evidenceAsOf}) {
   const minPlan = validPricedPlans.slice().sort((a, b) => a.amount - b.amount)[0] || null;
   const minPriceLabel = minPlan ? `${formatPrice(minPlan)} / ${normalizePeriodDisplay(minPlan.billingPeriod)}` : '暂无报价';
 
-  const summarySentence = `截至 ${asOf}，${name}共收录 ${plans.length} 款套餐，最低 ${minPriceLabel}；支付：${payText}；退款：${refText}。`;
-  const title = `${name} 套餐价格、支付方式与退款评测 · 航向`;
+  const year = asOf.slice(0, 4) || String(new Date().getFullYear());
+  const summarySentence = `截至 ${asOf}，${name}共收录 ${plans.length} 款套餐，最低 ${minPriceLabel}；速度：${disp.speed || '无'}，稳定性：${disp.stability || '无'}；支付：${payText}；退款：${refText}。`;
+  const title = `${name} 怎么样？${year} 套餐价格、速度稳定性与退款评测 · 航向`;
   const description = summarySentence.slice(0, 158);
 
   const isReferral = link?.type === 'verified_user_referral';
@@ -231,34 +232,42 @@ function renderAirportPage({record, link, origin, evidenceAsOf}) {
       : {})
   };
 
+  const airportFaqItems = [
+    {
+      q: `${name} 怎么样？速度和稳定性如何？`,
+      a: `截至 ${asOf}，${name} 记录的测速表现为「${disp.speed || '暂无实测数据'}」，稳定性评估为「${disp.stability || '暂无记录'}」，可追溯运营历史为「${disp.operatingHistory || '暂无记录'}」。`
+    },
+    {
+      q: `${name} 套餐多少钱？最低价格是多少？`,
+      a: `截至 ${asOf}，${name} 已核验公开套餐共 ${plans.length} 款，最低标价为 ${minPriceLabel}（以官网实时结算页为准）。`
+    },
+    {
+      q: `${name} 支持哪些支付方式？`,
+      a: payText === '无' ? `${name} 暂未核实到公开支付方式记录，请以官网结算页为准。` : `${name} 当前记录支持的支付方式包括：${payText}。`
+    },
+    {
+      q: `${name} 支持退款吗？退款政策是什么？`,
+      a: refText === '无' ? `${name} 暂未核实到明确公开退款条款，购买前建议先查看官网服务条款或优先选择月付试用。` : `${name} 的公开退款条件为：${refText}。`
+    }
+  ];
+
   const faqLd = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: [
-      {
-        '@type': 'Question',
-        name: `${name} 的最低套餐价格是多少？`,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: `截至 ${asOf}，${name} 已核验公开套餐共 ${plans.length} 款，最低标价为 ${minPriceLabel}（以官网实时结算页为准）。`
-        }
-      },
-      {
-        '@type': 'Question',
-        name: `${name} 支持哪些支付方式？`,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: payText
-        }
-      },
-      {
-        '@type': 'Question',
-        name: `${name} 的退款政策是什么？`,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: refText
-        }
-      }
+    mainEntity: airportFaqItems.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: {'@type': 'Answer', text: item.a}
+    }))
+  };
+
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {'@type': 'ListItem', position: 1, name: '首页', item: `${origin}/`},
+      {'@type': 'ListItem', position: 2, name: '选购专题', item: `${origin}/guides`},
+      {'@type': 'ListItem', position: 3, name, item: canonicalUrl}
     ]
   };
 
@@ -341,9 +350,11 @@ ${primaryRowsHtml}
           </tbody>
         </table>
       </div>${otherPlansHtml}
-    </section>`;
+    </section>
+${renderFaqSectionHtml(`${name} 常见问题`, airportFaqItems)}
+${renderGuideLinksNav()}`;
 
-  return renderLayout({title, description, canonicalUrl, ogType: 'product', jsonLd: [productLd, faqLd], bodyHtml});
+  return renderLayout({title, description, canonicalUrl, ogType: 'product', jsonLd: [productLd, faqLd, breadcrumbLd], bodyHtml});
 }
 
 const GUIDES = {
@@ -416,8 +427,228 @@ const GUIDES = {
     title: '公开说明有条件退款政策的机场汇总与对比',
     description: '筛选在公开条款中明示可申请退款条件（如时限或流量阈值内退款）的已复核机场，并原文展示退款前提。',
     mode: 'refund'
+  },
+  established: {
+    slug: 'established',
+    shortLabel: '老牌稳定',
+    title: '老牌稳定机场推荐与运营历史对比榜单',
+    description: '筛选可追溯运营历史较长或长期稳定性表现良好的已复核机场，对比运营年份、速度记录与入门套餐价格，降低新站跑路风险。',
+    mode: 'established'
+  },
+  fast: {
+    slug: 'fast',
+    shortLabel: '高速测速',
+    title: '高速机场测速表现与套餐价格对比榜单',
+    description: '汇总已记录实测高速表现（100 Mbps 以上）的机场套餐，同台对比测速数值、稳定性、流量额度与参考价格。',
+    mode: 'fast'
+  },
+  'multi-device': {
+    slug: 'multi-device',
+    shortLabel: '多设备共享',
+    title: '支持多设备/不限设备同时在线的机场套餐对比',
+    description: '筛选支持 5 台以上或不限设备数同时在线的已复核机场套餐，适合电脑、手机、平板多端或家庭共享场景。',
+    mode: 'multi-device'
+  },
+  'under-50-cny': {
+    slug: 'under-50-cny',
+    shortLabel: '50元内进阶',
+    title: '50 元以内中高端稳定机场套餐推荐与比价',
+    description: '汇总月均预算 50 元人民币以内的已复核机场套餐，兼顾大流量、多端支持与稳定性，适合主力日常与远程办公。',
+    mode: 'search',
+    query: {view: 'plans', currency: 'ALL', maxMonthly: '50', criterion: 'value', page: '1'}
+  },
+  annual: {
+    slug: 'annual',
+    shortLabel: '便宜年付',
+    title: '高性价比年付机场套餐汇总与折合月均对比',
+    description: '筛选提供年付周期的已复核机场套餐，透明对比年付总价、折合月均费用与流量额度，方便已试用满意后锁定优惠。',
+    mode: 'annual'
   }
 };
+
+function renderFaqSectionHtml(heading, faqItems = []) {
+  if (!Array.isArray(faqItems) || !faqItems.length) return '';
+  const itemsHtml = faqItems
+    .map(
+      (item) => `        <details class="detail-notes-collapse faq-item">
+          <summary>${escapeHtml(item.q)}</summary>
+          <p class="faq-answer">${escapeHtml(item.a)}</p>
+        </details>`
+    )
+    .join('\n');
+  return `    <section class="plans-section seo-faq" aria-label="${escapeHtml(heading)}">
+      <div class="plans-heading"><h2>${escapeHtml(heading)}</h2></div>
+      <div class="faq-list">
+${itemsHtml}
+      </div>
+    </section>`;
+}
+
+function parseSpeedMbps(speedText) {
+  const s = String(speedText || '');
+  const m = s.match(/(\d+(?:\.\d+)?)\s*Gbps/i);
+  if (m) return Number(m[1]) * 1000;
+  const m2 = s.match(/(\d+(?:\.\d+)?)\s*Mbps/i);
+  if (m2) return Number(m2[1]);
+  return NaN;
+}
+
+function parseStartYear(historyText) {
+  const m = String(historyText || '').match(/(20\d{2})/);
+  return m ? Number(m[1]) : NaN;
+}
+
+function collectEstablishedItems(catalogItems = [], outboundFn, verifiedReferralLinks = []) {
+  const rows = [];
+  for (const record of catalogItems) {
+    const core = record.coreInfo || record;
+    const disp = record.summary?.display || record.display || buildConciseDisplay(core, record.summary);
+    const startYear = parseStartYear(disp.operatingHistory);
+    const isStable = disp.stability === '稳定';
+    if (!(Number.isFinite(startYear) && startYear <= 2023) && !isStable) continue;
+    const plans = (core.pricing?.plans || []).filter((p) => Number.isFinite(p?.amount) && p.amount > 0 && p.soldOut !== true && p.purchasable !== false && !p.addon);
+    const minPlan = plans.slice().sort((a, b) => a.amount - b.amount)[0] || null;
+    const link = outboundFn ? outboundFn(record, verifiedReferralLinks) : null;
+    rows.push({
+      id: record.id,
+      name: record.name || record.id,
+      startYear: Number.isFinite(startYear) ? startYear : 9999,
+      operatingHistory: disp.operatingHistory || '无',
+      stability: disp.stability || '无',
+      speed: disp.speed || '无',
+      paymentSummary: disp.payment || paymentLabel(core.payment),
+      plan: minPlan,
+      link
+    });
+  }
+  rows.sort((a, b) => a.startYear - b.startYear || (a.stability === '稳定' ? 0 : 1) - (b.stability === '稳定' ? 0 : 1) || (a.plan?.amount ?? 1e9) - (b.plan?.amount ?? 1e9));
+  return rows;
+}
+
+function extractSpeedRecord(core, disp) {
+  const directMbps = parseSpeedMbps(disp?.speed);
+  if (Number.isFinite(directMbps) && directMbps >= 100) {
+    return {mbps: directMbps, label: disp.speed, verified: true};
+  }
+  const speedObj = core?.speed;
+  if (!speedObj || typeof speedObj !== 'object') return null;
+  const candidates = [];
+  const pushFrom = (arr, verified) => {
+    if (!Array.isArray(arr)) return;
+    for (const item of arr) {
+      const nums = [item?.downloadMbps, item?.medianMbps, item?.valueMbps, item?.advertisedSpeedMbps].filter((n) => Number.isFinite(n) && n >= 100);
+      if (nums.length) {
+        candidates.push({mbps: Math.max(...nums), verified});
+      } else {
+        const text = `${item?.summary || ''} ${item?.quote || ''} ${item?.valueText || ''}`;
+        const m = parseSpeedMbps(text);
+        if (Number.isFinite(m) && m >= 100) candidates.push({mbps: m, verified});
+      }
+    }
+  };
+  pushFrom(speedObj.verifiedReports, true);
+  pushFrom(speedObj.speedTestReports, true);
+  pushFrom(speedObj.externalReports, false);
+  pushFrom(speedObj.advertised, false);
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => (a.verified === b.verified ? b.mbps - a.mbps : a.verified ? -1 : 1));
+  const best = candidates[0];
+  return {mbps: best.mbps, label: best.verified ? `${Math.round(best.mbps)} Mbps` : `${Math.round(best.mbps)} Mbps（公开标称）`, verified: best.verified};
+}
+
+function collectFastItems(catalogItems = [], outboundFn, verifiedReferralLinks = []) {
+  const rows = [];
+  for (const record of catalogItems) {
+    const core = record.coreInfo || record;
+    const disp = record.summary?.display || record.display || buildConciseDisplay(core, record.summary);
+    const speedRec = extractSpeedRecord(core, disp);
+    if (!speedRec) continue;
+    const plans = (core.pricing?.plans || []).filter((p) => Number.isFinite(p?.amount) && p.amount > 0 && p.soldOut !== true && p.purchasable !== false && !p.addon);
+    const minPlan = plans.slice().sort((a, b) => a.amount - b.amount)[0] || null;
+    const link = outboundFn ? outboundFn(record, verifiedReferralLinks) : null;
+    rows.push({
+      id: record.id,
+      name: record.name || record.id,
+      mbps: speedRec.mbps,
+      verified: speedRec.verified,
+      speed: speedRec.label,
+      stability: disp.stability || '无',
+      operatingHistory: disp.operatingHistory || '无',
+      paymentSummary: disp.payment || paymentLabel(core.payment),
+      plan: minPlan,
+      link
+    });
+  }
+  rows.sort((a, b) => (a.verified === b.verified ? b.mbps - a.mbps : a.verified ? -1 : 1) || (a.plan?.amount ?? 1e9) - (b.plan?.amount ?? 1e9));
+  return rows;
+}
+
+function collectMultiDeviceItems(catalogItems = [], outboundFn, verifiedReferralLinks = []) {
+  const rows = [];
+  for (const record of catalogItems) {
+    const core = record.coreInfo || record;
+    const plans = (core.pricing?.plans || []).filter((p) => Number.isFinite(p?.amount) && p.amount > 0 && p.soldOut !== true && p.purchasable !== false && !p.addon);
+    const paySummary = paymentLabel(core.payment);
+    const link = outboundFn ? outboundFn(record, verifiedReferralLinks) : null;
+    for (const plan of plans) {
+      const devRaw = plan.maxDevices ?? plan.deviceLimit ?? '';
+      const devStr = String(devRaw).trim();
+      const numDev = typeof devRaw === 'number' ? devRaw : (devStr.match(/(\d+)/) ? Number(devStr.match(/(\d+)/)[1]) : NaN);
+      const isUnlimited = /(不限|无限|unlimited)/i.test(devStr);
+      if (!isUnlimited && !(Number.isFinite(numDev) && numDev >= 5)) continue;
+      rows.push({
+        id: record.id,
+        name: record.name || record.id,
+        plan,
+        deviceLabel: isUnlimited ? '不限' : `${numDev} 台`,
+        paymentSummary: paySummary,
+        link
+      });
+    }
+  }
+  rows.sort((a, b) => a.plan.amount - b.plan.amount || String(a.id).localeCompare(String(b.id)));
+  return rows;
+}
+
+function collectAnnualItems(catalogItems = [], outboundFn, verifiedReferralLinks = []) {
+  const rows = [];
+  for (const record of catalogItems) {
+    const core = record.coreInfo || record;
+    const plans = (core.pricing?.plans || []).filter((p) => Number.isFinite(p?.amount) && p.amount > 0 && p.soldOut !== true && p.purchasable !== false && !p.addon);
+    const paySummary = paymentLabel(core.payment);
+    const link = outboundFn ? outboundFn(record, verifiedReferralLinks) : null;
+    for (const plan of plans) {
+      const bp = String(plan.billingPeriod || '');
+      if (!/(年付|年|year|annual)/i.test(bp) || /半年/.test(bp)) continue;
+      rows.push({
+        id: record.id,
+        name: record.name || record.id,
+        plan,
+        paymentSummary: paySummary,
+        link
+      });
+    }
+  }
+  rows.sort((a, b) => a.plan.amount - b.plan.amount || String(a.id).localeCompare(String(b.id)));
+  return rows;
+}
+
+function buildGuideFaqs(def, {asOf, totalCount}) {
+  return [
+    {
+      q: `${def.title} 的排序和数据来源是什么？`,
+      a: `本专题榜单截至 ${asOf} 共筛选出 ${totalCount} 条已复核记录，所有价格、流量、支付与退款条款均来自各服务商公开页面核验，不收取推广费干预排名。`
+    },
+    {
+      q: `首次选择${def.shortLabel}机场时有哪些避坑建议？`,
+      a: '建议优先对比单月折算成本与流量额度，首次购买尽量选择月付或低额周期验证线路质量，同时点击机场名称查看退款条件与历史运营记录。'
+    },
+    {
+      q: '专题里的套餐价格和官网不一致怎么办？',
+      a: '航向会定期自动更新公开报价，但部分服务商可能临时调整促销或汇率，实际价格请以点击直达后的官网实时结算页为准。'
+    }
+  ];
+}
 
 function renderGuideLinksNav(currentSlug = '') {
   const links = Object.values(GUIDES)
@@ -551,6 +782,22 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
     const matched = collectRefundItems(catalogItems, outboundFn, verifiedReferralLinks);
     totalCount = matched.length;
     items = matched.slice(0, 25);
+  } else if (def.mode === 'established') {
+    const matched = collectEstablishedItems(catalogItems, outboundFn, verifiedReferralLinks);
+    totalCount = matched.length;
+    items = matched.slice(0, 25);
+  } else if (def.mode === 'fast') {
+    const matched = collectFastItems(catalogItems, outboundFn, verifiedReferralLinks);
+    totalCount = matched.length;
+    items = matched.slice(0, 25);
+  } else if (def.mode === 'multi-device') {
+    const matched = collectMultiDeviceItems(catalogItems, outboundFn, verifiedReferralLinks);
+    totalCount = matched.length;
+    items = matched.slice(0, 25);
+  } else if (def.mode === 'annual') {
+    const matched = collectAnnualItems(catalogItems, outboundFn, verifiedReferralLinks);
+    totalCount = matched.length;
+    items = matched.slice(0, 25);
   } else {
     const result = searchEngine.search(def.query);
     items = Array.isArray(result.items) ? result.items.slice(0, 20) : [];
@@ -559,7 +806,28 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
   }
 
   const asOf = (resultEvidenceAsOf || new Date().toISOString()).slice(0, 10);
+  const year = asOf.slice(0, 4) || String(new Date().getFullYear());
+  const datedTitle = def.title.startsWith(year) ? def.title : `${year} ${def.title}`;
   const canonicalUrl = `${origin}/guides/${def.slug}`;
+  const guideFaqs = buildGuideFaqs(def, {asOf, totalCount});
+  const guideFaqLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: guideFaqs.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: {'@type': 'Answer', text: item.a}
+    }))
+  };
+  const guideBreadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {'@type': 'ListItem', position: 1, name: '首页', item: `${origin}/`},
+      {'@type': 'ListItem', position: 2, name: '选购专题', item: `${origin}/guides`},
+      {'@type': 'ListItem', position: 3, name: def.shortLabel, item: canonicalUrl}
+    ]
+  };
 
   const itemListLd = {
     '@context': 'https://schema.org',
@@ -597,6 +865,62 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
           })
           .join('\n')
       : '            <tr><td colspan="5">当前快照暂无符合条件的机场。</td></tr>';
+  } else if (def.mode === 'established' || def.mode === 'fast') {
+    tableHeadHtml = '<tr><th scope="col">机场</th><th scope="col">运营历史</th><th scope="col">速度</th><th scope="col">稳定性</th><th scope="col">参考最低标价</th><th scope="col">直达</th></tr>';
+    rowsHtml = items.length
+      ? items
+          .map((item) => {
+            const isRef = item.link?.type === 'verified_user_referral';
+            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            const priceText = item.plan ? `${formatPrice(item.plan)} / ${normalizePeriodDisplay(item.plan.billingPeriod)}` : '详见详情页';
+            return `            <tr>
+              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a></td>
+              <td>${escapeHtml(item.operatingHistory || '无')}</td>
+              <td>${escapeHtml(item.speed || '无')}</td>
+              <td>${escapeHtml(item.stability || '无')}</td>
+              <td class="table-price">${escapeHtml(priceText)}</td>
+              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+            </tr>`;
+          })
+          .join('\n')
+      : '            <tr><td colspan="6">当前快照暂无符合条件的机场。</td></tr>';
+  } else if (def.mode === 'multi-device') {
+    tableHeadHtml = '<tr><th scope="col">机场与套餐</th><th scope="col">标价</th><th scope="col">设备数</th><th scope="col">流量</th><th scope="col">支付方式</th><th scope="col">直达</th></tr>';
+    rowsHtml = items.length
+      ? items
+          .map((item) => {
+            const isRef = item.link?.type === 'verified_user_referral';
+            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            return `            <tr>
+              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(conciseText(item.plan?.name || ''))}</small></td>
+              <td class="table-price">${escapeHtml(formatPrice(item.plan))}<small>${escapeHtml(normalizePeriodDisplay(item.plan?.billingPeriod || ''))}</small></td>
+              <td>${escapeHtml(item.deviceLabel)}</td>
+              <td>${escapeHtml(normalizeQuotaDisplay(item.plan?.quota))}</td>
+              <td>${escapeHtml(item.paymentSummary || '无')}</td>
+              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+            </tr>`;
+          })
+          .join('\n')
+      : '            <tr><td colspan="6">当前快照暂无符合条件的套餐。</td></tr>';
+  } else if (def.mode === 'annual') {
+    tableHeadHtml = '<tr><th scope="col">机场与年付套餐</th><th scope="col">年付标价</th><th scope="col">折合月均</th><th scope="col">流量</th><th scope="col">支付方式</th><th scope="col">直达</th></tr>';
+    rowsHtml = items.length
+      ? items
+          .map((item) => {
+            const isRef = item.link?.type === 'verified_user_referral';
+            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            const monthlyApprox = Number.isFinite(item.plan?.amount) ? `${formatPrice({...item.plan, amount: Number((item.plan.amount / 12).toFixed(1))})}/月` : '—';
+            return `            <tr>
+              <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(conciseText(item.plan?.name || ''))}</small></td>
+              <td class="table-price">${escapeHtml(formatPrice(item.plan))}</td>
+              <td>${escapeHtml(monthlyApprox)}</td>
+              <td>${escapeHtml(normalizeQuotaDisplay(item.plan?.quota))}</td>
+              <td>${escapeHtml(item.paymentSummary || '无')}</td>
+              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+            </tr>`;
+          })
+          .join('\n')
+      : '            <tr><td colspan="6">当前快照暂无符合条件的年付套餐。</td></tr>';
   } else if (def.mode === 'onetime') {
     tableHeadHtml = '<tr><th scope="col">机场与流量包</th><th scope="col">标价</th><th scope="col">计费周期说明</th><th scope="col">流量额度</th><th scope="col">支付方式</th><th scope="col">直达</th></tr>';
     rowsHtml = items.length
@@ -644,12 +968,12 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
     </div>
     <section class="detail-top">
       <div class="detail-badges"><span class="record-scope-tag">专题比价榜单 · 更新于 ${escapeHtml(asOf)}</span></div>
-      <h1>${escapeHtml(def.title)}</h1>
-      <p class="detail-price">共匹配 ${escapeHtml(totalCount)} ${def.mode === 'refund' ? '家已复核机场' : '款已复核套餐'}</p>
+      <h1>${escapeHtml(datedTitle)}</h1>
+      <p class="detail-price">共匹配 ${escapeHtml(totalCount)} ${['refund', 'established', 'fast'].includes(def.mode) ? '家已复核机场' : '款已复核套餐'}</p>
       <p>${escapeHtml(def.description)}</p>
     </section>
     <section class="plans-section">
-      <div class="table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(def.title)}">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(datedTitle)}">
         <table class="plan-table">
           <thead>${tableHeadHtml}</thead>
           <tbody>
@@ -658,9 +982,10 @@ ${rowsHtml}
         </table>
       </div>
     </section>
+${renderFaqSectionHtml('常见选购问题', guideFaqs)}
 ${renderGuideLinksNav(def.slug)}`;
 
-  return renderLayout({title: `${def.title} · 航向`, description: def.description, canonicalUrl, jsonLd: [itemListLd], bodyHtml});
+  return renderLayout({title: `${datedTitle} · 航向`, description: def.description, canonicalUrl, jsonLd: [itemListLd, guideFaqLd, guideBreadcrumbLd], bodyHtml});
 }
 
 function renderRobotsTxt({origin}) {

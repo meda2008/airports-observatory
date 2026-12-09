@@ -12,9 +12,14 @@ const seoGeo = require('../deploy-service/seo-geo.cjs');
 const ALL_GUIDE_SLUGS = [
   'under-10-cny',
   'under-20-cny',
+  'under-50-cny',
   'monthly',
+  'annual',
   'high-traffic',
   'onetime',
+  'established',
+  'fast',
+  'multi-device',
   'alipay',
   'wechat',
   'usdt',
@@ -89,6 +94,8 @@ test('SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt, /airports/:id, 
   assert.ok(airportHtml.includes('application/ld+json'));
   assert.ok(airportHtml.includes('"@type":"Product"'));
   assert.ok(airportHtml.includes('"@type":"FAQPage"'));
+  assert.ok(airportHtml.includes('"@type":"BreadcrumbList"'));
+  assert.ok(airportHtml.includes('怎么样？'));
   assert.ok(airportHtml.includes('/go/A001'));
   assert.ok(airportHtml.includes('href="/#/airport/A001"'));
   assert.equal((await fetch(`${webUrl}/go/A001`, {redirect: 'manual'})).status, 302);
@@ -110,6 +117,8 @@ test('SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt, /airports/:id, 
     assert.equal(gRes.status, 200, `Expected 200 for /guides/${slug}`);
     const gHtml = await gRes.text();
     assert.ok(gHtml.includes('"@type":"ItemList"'));
+    assert.ok(gHtml.includes('"@type":"FAQPage"'));
+    assert.ok(gHtml.includes('"@type":"BreadcrumbList"'));
     assert.ok(gHtml.includes('<link rel="canonical"'));
     assert.ok(gHtml.includes('/go/A'), `Expected outbound /go/A* CTA on /guides/${slug}`);
   }
