@@ -11,7 +11,7 @@ function configured(config) {
   return [GUEST_RECIPE, ACCOUNT_RECIPE].includes(config?.readOnlyRecipe) && typeof config?.entryUrl === 'string' && config.entryUrl.startsWith('https://');
 }
 
-async function collectNative({ config, credential, sessionDir, beforePage = async () => {}, jobBudgetMs = 35000, clock = Date.now, transport = fetch } = {}) {
+async function collectNative({ config, credential, sessionDir, beforePage = async () => {}, jobBudgetMs = 60000, clock = Date.now, transport = fetch, emailProvider } = {}) {
   const origin = new URL(config.entryUrl).origin;
   const siteId = config.recordId;
   const captures = [];
@@ -102,15 +102,34 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
         bodyObj: { email: credential.email, password: credential.password }
       });
       if (r.status !== 200 || typeof r.value?.data?.auth_data !== 'string' || !r.value.data.auth_data) {
+        const needsEmailVerify = [gd.is_email_verify, gd.email_verify].some(x => x === 1 || x === '1' || x === true);
         const canRegister = !fs.existsSync(regFile)
           && !gd.tos_url
-          && ![gd.is_email_verify, gd.email_verify, gd.is_invite_force].some(x => x === 1 || x === '1' || x === true)
+          && ![gd.is_invite_force].some(x => x === 1 || x === '1' || x === true)
           && ([400, 401, 403, 422].includes(r.status) || (r.status === 500 && /邮箱或密码错误|用户不存在/i.test(String(r.value?.message || ''))))
           && !/captcha|人机|验证码|cloudflare/i.test(JSON.stringify(r.value || {}));
         if (canRegister) {
-          fs.writeFileSync(regFile, JSON.stringify({ origin, attemptedAt: new Date(clock()).toISOString() }), { mode: 0o600, flag: 'wx' });
+          let emailCode = null;
+          if (needsEmailVerify) {
+            const gmail = require('./gmail-readonly-code.cjs');
+            const provider = emailProvider || gmail.createProvider({ clock });
+            const requestedAt = new Date(clock()).toISOString();
+            const sent = await call(origin + '/api/v1/passport/comm/sendEmailVerify', 'POST', {
+              bodyObj: { email: credential.email }
+            });
+            if (sent.status !== 200) throw Error('v2board_email_code_send_failed');
+            const found = await gmail.waitForCode(provider, {
+              origin,
+              recipient: credential.email,
+              siteName: config.name || '',
+              requestedAt
+            }, { timeoutMs: Math.min(40000, Math.max(8000, jobBudgetMs - (clock() - started) - 5000)), pollMs: 2500, clock, beforePoll: beforePage });
+            if (!found?.code) throw Error('v2board_email_code_not_found_in_inbox_or_spam');
+            emailCode = found.code;
+          }
+          fs.writeFileSync(regFile, JSON.stringify({ origin, needsEmailVerify, attemptedAt: new Date(clock()).toISOString() }), { mode: 0o600, flag: 'wx' });
           r = await call(origin + '/api/v1/passport/auth/register', 'POST', {
-            bodyObj: { email: credential.email, password: credential.password }
+            bodyObj: { email: credential.email, password: credential.password, ...(emailCode ? { email_code: emailCode } : {}) }
           });
         }
       }
