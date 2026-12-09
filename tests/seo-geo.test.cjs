@@ -137,3 +137,58 @@ test('public-gateway allows SEO/GEO routes on publicWebHosts while keeping admin
     assert.equal(res.status, null);
   }
 });
+
+test('renderAirportPage shows primary billing period in 4-column table and folds other periods into <details> while keeping full JSON-LD', () => {
+  const record = {
+    id: 'A066',
+    name: '多周期测试机场',
+    updatedAt: '2026-12-08T00:00:00Z',
+    summary: {
+      price: {amount: 15, currency: 'CNY', billingPeriod: '月付'},
+      display: {
+        speed: '300 Mbps',
+        stability: '稳定',
+        operatingHistory: '2022年',
+        payment: '支付宝 · USDT',
+        refund: '不支持退款'
+      }
+    },
+    pricing: {
+      plans: [
+        {name: '入门月付', amount: 15, currency: 'CNY', billingPeriod: '月付', quota: '100GB/月', maxDevices: 3},
+        {name: '进阶月付', amount: 30, currency: 'CNY', billingPeriod: '月付', quota: '300GB/月', maxDevices: 5},
+        {name: '入门季付', amount: 42, currency: 'CNY', billingPeriod: '季付', quota: '100GB/月', maxDevices: 3},
+        {name: '入门年付', amount: 150, currency: 'CNY', billingPeriod: '年付', quota: '100GB/月', maxDevices: 3}
+      ]
+    }
+  };
+  const html = seoGeo.renderAirportPage({
+    record,
+    link: {url: 'https://airport.example/ref', type: 'verified_user_referral'},
+    origin: 'https://vpn.vigorai.top',
+    evidenceAsOf: '2026-12-08'
+  });
+
+  // Main table uses 4 concise columns and shows only primary billing period
+  assert.ok(html.includes('<thead><tr><th scope="col">套餐</th><th scope="col">价格</th><th scope="col">流量</th><th scope="col">设备</th></tr></thead>'));
+  assert.ok(html.includes('<h2>套餐价格（2 组 · 月付）</h2>'));
+  assert.ok(!html.includes('<h2>公开套餐与标价明细</h2>'));
+
+  // Secondary periods are folded inside native <details> (still crawlable in HTML)
+  const detailsIdx = html.indexOf('<details class="detail-notes-collapse other-plans-collapse">');
+  assert.ok(detailsIdx > 0, 'Expected collapsed <details> for other billing periods');
+  assert.ok(html.includes('<summary>查看其他周期套餐（2 组）</summary>'));
+  const bodyIdx = html.indexOf('<body');
+  const beforeDetails = html.slice(bodyIdx, detailsIdx);
+  const insideDetails = html.slice(detailsIdx);
+  assert.ok(beforeDetails.includes('入门月付') && beforeDetails.includes('进阶月付'));
+  assert.ok(!beforeDetails.includes('入门季付') && !beforeDetails.includes('入门年付'));
+  assert.ok(insideDetails.includes('入门季付') && insideDetails.includes('入门年付'));
+
+  // Full SEO/GEO structured data still includes all 4 offers
+  assert.ok(html.includes('"offerCount":4'));
+  assert.ok(html.includes('"lowPrice":15'));
+  assert.ok(html.includes('"highPrice":150'));
+  assert.ok(html.includes('"@type":"FAQPage"'));
+  assert.ok(html.includes('<link rel="canonical" href="https://vpn.vigorai.top/airports/A066">'));
+});
