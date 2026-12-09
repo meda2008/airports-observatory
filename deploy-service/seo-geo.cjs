@@ -64,10 +64,62 @@ function refundLabel(refund) {
   return normalizeRefundDisplay(refund);
 }
 
-function renderLayout({title, description, canonicalUrl, ogType = 'website', jsonLd = [], bodyHtml}) {
+const SOCIAL_LINKS = [
+  {name: 'X', handle: '@willi29230', url: 'https://x.com/willi29230'},
+  {name: 'YouTube', handle: '@vigor-gpt', url: 'https://www.youtube.com/@vigor-gpt'}
+];
+
+function normalizeAdSenseClient(raw = process.env.GOOGLE_ADSENSE_CLIENT) {
+  const val = String(raw || '').trim();
+  return /^ca-pub-\d{10,20}$/.test(val) ? val : '';
+}
+
+function normalizeAdSenseSlot(raw) {
+  const val = String(raw || '').trim();
+  return /^\d{6,20}$/.test(val) ? val : '';
+}
+
+function renderAdsTxt({client = normalizeAdSenseClient()} = {}) {
+  const safeClient = normalizeAdSenseClient(client);
+  if (!safeClient) return '';
+  const pubId = safeClient.replace(/^ca-/, '');
+  return `google.com, ${pubId}, DIRECT, f08c47fec0942fa0\n`;
+}
+
+function renderAdSenseHeadTags(client = normalizeAdSenseClient()) {
+  const safeClient = normalizeAdSenseClient(client);
+  if (!safeClient) return '';
+  return [
+    `  <meta name="google-adsense-account" content="${safeClient}">`,
+    `  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${safeClient}" crossorigin="anonymous"></script>`
+  ].join('\n');
+}
+
+function renderAdSenseUnit({client = normalizeAdSenseClient(), slot = '', label = '赞助广告'} = {}) {
+  const safeClient = normalizeAdSenseClient(client);
+  const safeSlot = normalizeAdSenseSlot(slot);
+  if (!safeClient || !safeSlot) return '';
+  return [
+    `<aside class="ad-slot" aria-label="${escapeHtml(label)}">`,
+    `  <ins class="adsbygoogle" style="display:block" data-ad-client="${safeClient}" data-ad-slot="${safeSlot}" data-ad-format="auto" data-full-width-responsive="true"></ins>`,
+    `  <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`,
+    `</aside>`
+  ].join('\n');
+}
+
+function renderSocialLinksHtml() {
+  return `<div class="footer-social" aria-label="关注我们">
+        <a class="footer-social-link" href="https://x.com/willi29230" target="_blank" rel="noopener noreferrer" aria-label="X (@willi29230)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg><span>X</span></a>
+        <a class="footer-social-link" href="https://www.youtube.com/@vigor-gpt" target="_blank" rel="noopener noreferrer" aria-label="YouTube (@vigor-gpt)"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg><span>YouTube</span></a>
+      </div>`;
+}
+
+function renderLayout({title, description, canonicalUrl, ogType = 'website', jsonLd = [], bodyHtml, adsenseClient = normalizeAdSenseClient(), adsenseSlot = process.env.GOOGLE_ADSENSE_SLOT_DETAIL}) {
   const ldTags = jsonLd
     .map((item) => `  <script type="application/ld+json">${safeJsonLd(item)}</script>`)
     .join('\n');
+  const adsenseHead = renderAdSenseHeadTags(adsenseClient);
+  const adsenseBlock = renderAdSenseUnit({client: adsenseClient, slot: adsenseSlot});
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -86,7 +138,8 @@ function renderLayout({title, description, canonicalUrl, ogType = 'website', jso
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <link rel="stylesheet" href="/index.css">
-${ldTags}
+${adsenseHead ? `${adsenseHead}
+` : ''}${ldTags}
 </head>
 <body class="public-directory">
   <header class="header">
@@ -102,7 +155,8 @@ ${ldTags}
   </header>
   <main class="detail-shell">
 ${bodyHtml}
-  </main>
+${adsenseBlock ? `${adsenseBlock}
+` : ''}  </main>
   <footer class="site-footer">
     <div class="footer-inner">
       <div class="footer-brand">
@@ -110,6 +164,7 @@ ${bodyHtml}
         <p>价格与条款以各站点实际结算页为准；部分入口含已披露的用户推荐链接。</p>
         <p><a href="/guides">全部选购专题</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/alipay">支付宝</a> · <a href="/guides/usdt">USDT</a> · <a href="/guides/refund">退款政策</a></p>
       </div>
+      ${renderSocialLinksHtml()}
     </div>
   </footer>
 </body>
@@ -675,5 +730,11 @@ module.exports = {
   renderGuidePage,
   renderRobotsTxt,
   renderSitemapXml,
-  renderLlmsTxt
+  renderLlmsTxt,
+  SOCIAL_LINKS,
+  normalizeAdSenseClient,
+  normalizeAdSenseSlot,
+  renderAdsTxt,
+  renderAdSenseHeadTags,
+  renderAdSenseUnit
 };

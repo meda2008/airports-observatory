@@ -7,6 +7,7 @@ const {createHash} = require('node:crypto');
 const {pipeline} = require('node:stream');
 const {createPublicGateway, isPublicPageRoute} = require('./public-gateway.cjs');
 const {CONTEXT,SIGNATURE,loadProxyKey,makeTrustedProxies,webClient,signedProxyHeaders}=require('../proxy-identity.cjs');
+const {normalizeAdSenseClient, renderAdSenseHeadTags, renderAdSenseUnit} = require('../seo-geo.cjs');
 
 const DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024;
 const assets = {
@@ -33,11 +34,27 @@ const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff'
 };
 const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
+const ADSENSE_PUBLIC_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.googletagservices.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com https://adservice.google.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://*.gstatic.com https://*.googleusercontent.com",
+  "connect-src 'self' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com https://csi.gstatic.com",
+  "frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://www.google.com https://fundingchoicesmessages.google.com",
+  "font-src 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+].join('; ');
 
-function securityHeadersFor(req, access, trusted) {
+function securityHeadersFor(req, access, trusted, {adsense = false} = {}) {
   const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   const isHttps = Boolean(req?.socket?.encrypted || proto === 'https' || access?.admin || (trusted && webClient(req, trusted).secure));
-  return isHttps ? {...SECURITY_HEADERS, 'strict-transport-security': HSTS_HEADER_VALUE} : SECURITY_HEADERS;
+  const base = adsense && !access?.admin
+    ? {...SECURITY_HEADERS, 'content-security-policy': ADSENSE_PUBLIC_CSP}
+    : SECURITY_HEADERS;
+  return isHttps ? {...base, 'strict-transport-security': HSTS_HEADER_VALUE} : base;
 }
 
 function sendJsonError(res, status, message, extraHeaders = {}) {
@@ -110,6 +127,8 @@ function createWebServer({
   maxBodyBytes = Number(process.env.MAX_BODY_BYTES || DEFAULT_MAX_BODY_BYTES),
   proxyKey = loadProxyKey(),
   trustedReverseProxies = process.env.TRUSTED_REVERSE_PROXIES || '',
+  adsenseClient = process.env.GOOGLE_ADSENSE_CLIENT || '',
+  adsenseHomeSlot = process.env.GOOGLE_ADSENSE_SLOT_HOME || '',
   gatewayOptions = {
     apiHost: process.env.PUBLIC_API_HOST,
     adminHost: process.env.ADMIN_HOST,
@@ -120,6 +139,7 @@ function createWebServer({
 } = {}) {
   const target = new URL(upstream);
   const trusted = makeTrustedProxies(trustedReverseProxies);
+  const adClient = normalizeAdSenseClient(adsenseClient);
   const bodyLimit = Number.isFinite(maxBodyBytes) && maxBodyBytes > 0 ? maxBodyBytes : DEFAULT_MAX_BODY_BYTES;
   const normalizedGatewayOptions = gatewayOptions
     ? {maxBodyBytes: bodyLimit, ...gatewayOptions}
@@ -263,7 +283,7 @@ function createWebServer({
             if (vary && responseHeaders.vary && responseHeaders.vary !== '*') {
               responseHeaders.vary = `${vary}, ${responseHeaders.vary}`;
             }
-            for (const [k, v] of Object.entries(securityHeadersFor(req, access, trusted))) {
+            for (const [k, v] of Object.entries(securityHeadersFor(req, access, trusted, {adsense: Boolean(adClient) && !access?.admin && isPublicPageRoute(route)}))) {
               if (!Object.hasOwn(responseHeaders, k)) responseHeaders[k] = v;
             }
             res.writeHead(response.statusCode, responseHeaders);
@@ -345,19 +365,35 @@ function createWebServer({
       res.writeHead(404, SECURITY_HEADERS).end();
       return;
     }
+    const injectAdSense = Boolean(adClient) && !access?.admin && asset === 'index.html';
+    let body = loaded.body;
+    let etag = loaded.etag;
+    if (injectAdSense) {
+      let html = body.toString('utf8');
+      const headTags = renderAdSenseHeadTags(adClient);
+      if (headTags && html.includes('</head>')) {
+        html = html.replace('</head>', `${headTags}\n</head>`);
+      }
+      const homeSlotHtml = renderAdSenseUnit({client: adClient, slot: adsenseHomeSlot});
+      if (homeSlotHtml && html.includes('<footer class="site-footer">')) {
+        html = html.replace('<footer class="site-footer">', `${homeSlotHtml}\n  <footer class="site-footer">`);
+      }
+      body = Buffer.from(html, 'utf8');
+      etag = '"' + createHash('sha256').update(body).digest('base64url') + '"';
+    }
     const assetHeaders = {
-      ...securityHeadersFor(req, access, trusted),
+      ...securityHeadersFor(req, access, trusted, {adsense: injectAdSense}),
       'content-type': loaded.type,
       'cache-control': access?.admin ? 'private, no-cache' : 'no-cache',
-      etag: loaded.etag
+      etag
     };
     const validators = req.headers['if-none-match']?.split(',').map(value => value.trim().replace(/^W\//, '')) || [];
-    if (validators.includes('*') || validators.includes(loaded.etag)) {
+    if (validators.includes('*') || validators.includes(etag)) {
       res.writeHead(304, assetHeaders).end();
       return;
     }
-    res.writeHead(200, {...assetHeaders, 'content-length': loaded.body.length});
-    res.end(req.method === 'HEAD' ? undefined : loaded.body);
+    res.writeHead(200, {...assetHeaders, 'content-length': body.length});
+    res.end(req.method === 'HEAD' ? undefined : body);
   });
 }
 

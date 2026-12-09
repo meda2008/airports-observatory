@@ -18,6 +18,7 @@ const PUBLIC_READ_API_ROUTES = new Set([
 
 const PUBLIC_PAGE_ROUTES = new Set([
   '/robots.txt',
+  '/ads.txt',
   '/sitemap.xml',
   '/llms.txt',
   '/guides',
