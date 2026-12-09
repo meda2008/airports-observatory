@@ -1224,6 +1224,7 @@ footer:not(.site-footer) {
 }
 
 .ad-slot {
+  width: 100%;
   max-width: 1200px;
   margin: 24px auto;
   padding: 0 16px;

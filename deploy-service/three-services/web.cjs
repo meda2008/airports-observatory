@@ -283,8 +283,9 @@ function createWebServer({
             if (vary && responseHeaders.vary && responseHeaders.vary !== '*') {
               responseHeaders.vary = `${vary}, ${responseHeaders.vary}`;
             }
-            for (const [k, v] of Object.entries(securityHeadersFor(req, access, trusted, {adsense: Boolean(adClient) && !access?.admin && isPublicPageRoute(route)}))) {
-              if (!Object.hasOwn(responseHeaders, k)) responseHeaders[k] = v;
+            const useAdSenseCsp = Boolean(adClient) && !access?.admin && isPublicPageRoute(route);
+            for (const [k, v] of Object.entries(securityHeadersFor(req, access, trusted, {adsense: useAdSenseCsp}))) {
+              if (!Object.hasOwn(responseHeaders, k) || (useAdSenseCsp && k === 'content-security-policy')) responseHeaders[k] = v;
             }
             res.writeHead(response.statusCode, responseHeaders);
             pipeline(response, res, () => {});

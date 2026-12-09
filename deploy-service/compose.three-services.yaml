@@ -34,6 +34,9 @@ services:
       ADMIN_TOKEN_FILE: /run/secrets/admin-token
       PROXY_TOKEN_FILE: /run/secrets/proxy-token
       COLLECTION_ENABLED: "false"
+      GOOGLE_ADSENSE_CLIENT: ${GOOGLE_ADSENSE_CLIENT:-}
+      GOOGLE_ADSENSE_SLOT_HOME: ${GOOGLE_ADSENSE_SLOT_HOME:-}
+      GOOGLE_ADSENSE_SLOT_DETAIL: ${GOOGLE_ADSENSE_SLOT_DETAIL:-}
     volumes:
       - airports-data:/data
       - type: bind
@@ -135,6 +138,9 @@ services:
       API_ORIGIN: http://api:8080
       PROXY_TOKEN_FILE: /run/secrets/proxy-token
       TRUSTED_REVERSE_PROXIES: ${TRUSTED_REVERSE_PROXIES:-}
+      GOOGLE_ADSENSE_CLIENT: ${GOOGLE_ADSENSE_CLIENT:-}
+      GOOGLE_ADSENSE_SLOT_HOME: ${GOOGLE_ADSENSE_SLOT_HOME:-}
+      GOOGLE_ADSENSE_SLOT_DETAIL: ${GOOGLE_ADSENSE_SLOT_DETAIL:-}
     volumes:
       - type: bind
         source: ${PROXY_TOKEN_FILE:-./data/three-services/proxy-token}
