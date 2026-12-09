@@ -127,7 +127,6 @@ function renderAirportPage({record, link, origin, evidenceAsOf}) {
   const plans = Array.isArray(pricing.plans) ? pricing.plans : [];
   const payText = disp.payment || paymentLabel(record.payment || core.payment);
   const refText = disp.refund || refundLabel(record.refund || core.refund);
-  const websiteUrl = record.website?.url || core.website?.url || record.officialUrl || '';
   const asOf = (evidenceAsOf || record.updatedAt || pricing.observedAt || new Date().toISOString()).slice(0, 10);
 
   const validPricedPlans = plans.filter((p) => Number.isFinite(p?.amount) && p.amount > 0);
@@ -206,24 +205,54 @@ function renderAirportPage({record, link, origin, evidenceAsOf}) {
     ]
   };
 
-  const planRowsHtml = plans.length
-    ? plans
-        .map(
-          (p) => `            <tr>
-              <td>${escapeHtml(p.name || '套餐')}${p.soldOut ? '（已售罄）' : ''}</td>
-              <td class="table-price">${escapeHtml(formatPrice(p))}</td>
-              <td>${escapeHtml(p.concisePeriod || normalizePeriodDisplay(p.billingPeriod))}</td>
+  const periods = [...new Set(plans.map((p) => p?.billingPeriod).filter(Boolean))];
+  const candidatePeriod = record.summary?.price?.billingPeriod || minPlan?.billingPeriod || periods[0] || null;
+  const primaryPeriod = candidatePeriod && periods.includes(candidatePeriod) ? candidatePeriod : null;
+  const primaryPlans = primaryPeriod ? plans.filter((p) => p?.billingPeriod === primaryPeriod) : plans;
+  const otherPlans = primaryPeriod ? plans.filter((p) => p?.billingPeriod !== primaryPeriod) : [];
+  const primaryPeriodLabel = primaryPeriod ? normalizePeriodDisplay(primaryPeriod) : '';
+
+  const renderPlanRows = (rows) =>
+    rows.length
+      ? rows
+          .map((p) => {
+            const periodLabel = p.concisePeriod || normalizePeriodDisplay(p.billingPeriod);
+            const periodTag = periodLabel && periodLabel !== '无' ? `<small> / ${escapeHtml(periodLabel)}</small>` : '';
+            const soldOutTag = p.soldOut ? '<small class="sold-out">售罄</small>' : '';
+            return `            <tr>
+              <td>${escapeHtml(p.name || '套餐')}${soldOutTag}</td>
+              <td class="table-price">${escapeHtml(formatPrice(p))}${periodTag}</td>
               <td>${escapeHtml(p.conciseQuota || normalizeQuotaDisplay(p.quota))}</td>
               <td>${escapeHtml(Number.isFinite(p.maxDevices) && p.maxDevices > 0 ? p.maxDevices + '台' : (conciseText(p.deviceLimit) || '无'))}</td>
-            </tr>`
-        )
-        .join('\n')
-    : '            <tr><td colspan="5">无</td></tr>';
+            </tr>`;
+          })
+          .join('\n')
+      : '            <tr><td colspan="4" class="empty-state">无</td></tr>';
+
+  const primaryRowsHtml = renderPlanRows(primaryPlans);
+  const otherPlansHtml = otherPlans.length
+    ? `
+      <details class="detail-notes-collapse other-plans-collapse">
+        <summary>查看其他周期套餐（${otherPlans.length} 组）</summary>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="其他周期套餐表">
+          <table class="plan-table">
+            <thead><tr><th scope="col">套餐</th><th scope="col">价格</th><th scope="col">流量</th><th scope="col">设备</th></tr></thead>
+            <tbody>
+${renderPlanRows(otherPlans)}
+            </tbody>
+          </table>
+        </div>
+      </details>`
+    : '';
+  const plansHeadingText =
+    primaryPeriodLabel && otherPlans.length
+      ? `套餐价格（${primaryPlans.length} 组 · ${primaryPeriodLabel}）`
+      : `套餐价格（${plans.length} 组）`;
 
   const bodyHtml = `
     <div class="detail-nav">
       <a class="back-link" href="/#compare">← 返回首页比价</a>
-      <a class="back-link" href="/#/airport/${encodeURIComponent(id)}">查看完整机场详情</a>
+      <a class="back-link" href="/#/airport/${encodeURIComponent(id)}">切换周期筛选视图</a>
     </div>
     <section class="detail-top">
       <div class="detail-head-bar">
@@ -233,11 +262,10 @@ function renderAirportPage({record, link, origin, evidenceAsOf}) {
         </div>
         <div class="detail-action-group">
           ${outboundHref ? `<a class="button" href="${escapeHtml(outboundHref)}" target="_blank" rel="${outboundRel}">${isReferral ? '推荐直达官网 ↗' : '访问官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}
-          ${isReferral ? '<small class="affiliate-note">包含已披露的用户推荐链接</small>' : ''}
+          ${isReferral ? '<small class="affiliate-note">推荐链接</small>' : ''}
         </div>
       </div>
       <p class="detail-price">${escapeHtml(minPriceLabel)}</p>
-      <p>${escapeHtml(summarySentence)}</p>
     </section>
     <section class="key-facts">
       <div class="key-fact"><h2>速度</h2><p>${escapeHtml(disp.speed || '无')}</p></div>
@@ -245,18 +273,17 @@ function renderAirportPage({record, link, origin, evidenceAsOf}) {
       <div class="key-fact"><h2>运营历史</h2><p>${escapeHtml(disp.operatingHistory || '无')}</p></div>
       <div class="key-fact"><h2>支付方式</h2><p>${escapeHtml(payText)}</p></div>
       <div class="key-fact"><h2>退款条件</h2><p>${escapeHtml(refText)}</p></div>
-      ${websiteUrl ? `<div class="key-fact"><h2>官网入口</h2><p>${escapeHtml(websiteUrl)}</p></div>` : ''}
     </section>
     <section class="plans-section">
-      <div class="plans-heading"><h2>公开套餐与标价明细</h2></div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="套餐明细表">
+      <div class="plans-heading"><h2>${escapeHtml(plansHeadingText)}</h2></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="套餐价格表">
         <table class="plan-table">
-          <thead><tr><th scope="col">套餐</th><th scope="col">标价</th><th scope="col">周期</th><th scope="col">流量</th><th scope="col">设备数</th></tr></thead>
+          <thead><tr><th scope="col">套餐</th><th scope="col">价格</th><th scope="col">流量</th><th scope="col">设备</th></tr></thead>
           <tbody>
-${planRowsHtml}
+${primaryRowsHtml}
           </tbody>
         </table>
-      </div>
+      </div>${otherPlansHtml}
     </section>`;
 
   return renderLayout({title, description, canonicalUrl, ogType: 'product', jsonLd: [productLd, faqLd], bodyHtml});

@@ -990,6 +990,22 @@ main {
   padding-inline-start: 1.25em;
 }
 
+.detail-notes-collapse {
+  margin-block-start: 14px;
+}
+
+.detail-notes-collapse > summary {
+  cursor: pointer;
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding-block: 6px;
+}
+
+.other-plans-collapse .table-wrap {
+  margin-block-start: 10px;
+}
+
 .plan-table {
   width: 100%;
   border-collapse: collapse;
