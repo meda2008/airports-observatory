@@ -2566,3 +2566,16 @@ footer:not(.site-footer) {
 .plan-quick-presets {
   margin-bottom: 0;
 }
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.faq-item .faq-answer {
+  margin: 8px 0 2px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-secondary, var(--muted));
+}
