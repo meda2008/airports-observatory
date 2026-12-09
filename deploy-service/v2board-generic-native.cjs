@@ -174,6 +174,10 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
           try {
             await call(origin + '/api/v1/user/invite/save', 'GET', { headers: { Authorization: state.auth } });
             inv = await call(origin + '/api/v1/user/invite/fetch', 'GET', { headers: { Authorization: state.auth } });
+            if (inv.status === 200 && Array.isArray(inv.value?.data?.codes) && !inv.value.data.codes.length) {
+              await call(origin + '/api/v1/user/invite/save', 'POST', { headers: { Authorization: state.auth } });
+              inv = await call(origin + '/api/v1/user/invite/fetch', 'GET', { headers: { Authorization: state.auth } });
+            }
           } catch {}
         }
         if (inv.status === 200 && Array.isArray(inv.value?.data?.codes) && inv.value.data.codes.length && safe(inv)) {

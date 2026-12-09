@@ -233,29 +233,67 @@ async function collectStandalone(site,{browser,credentialsFile,sessionDir=path.j
    for(const l of links){if(!require('../lib/field-scope-links.cjs').allowed(config,l))continue;if(!require('../lib/ytoo-v2tun-pricing-links.cjs').allowed(config,l))continue;if(!safeReadUrl(l.url,allowed)){if(/官网|官方|备用|official/i.test(l.label))discovery.push({url:cleanUrl(l.url),label:redact(l.label),parentUrl:cleanUrl(source.url),identityStatus:'pending_review'});continue;}if(!seen.has(navigationKey(l.url))&&!queue.some(v=>navigationKey(v)===navigationKey(l.url)))queue.push(l.url);}
    if(recipes&&siteId==='A035'&&navigationKey(source.url)===navigationKey(entry)&&captures.length<Math.min(maxPages||config.maxPages||4,8)){const nav=await require('../lib/visible-doc-navigation.cjs').followVisibleDocumentControl(page,{siteId,currentUrl:source.url});if(nav&&safeReadUrl(nav.url,allowed)&&!seen.has(navigationKey(nav.url))&&!queue.some(v=>navigationKey(v)===navigationKey(nav.url)))queue.push(nav.url);}
   }
-  if(login==='session_observed'&&!blocked&&Array.isArray(config.fields)&&config.fields.includes('referral')&&captures.length<Math.min(maxPages||config.maxPages||4,8)&&clock()<deadline-2500){
-   const referralUrl=config.referralRoute?origin+config.referralRoute:null;
-   const referralTargets=referralUrl&&safeReadUrl(referralUrl,allowed)?[referralUrl]:['/#/invites','/inv','/invite','/user/invite'].map(p=>origin+p).filter(u=>safeReadUrl(u,allowed));
-   for(const refTarget of referralTargets){
-    if(seen.has(navigationKey(refTarget))||clock()>=deadline-2000)continue;
-    try{
-     await beforeNavigate(refTarget);
-     await page.goto(refTarget,{waitUntil:'domcontentloaded',timeout:Math.min(10000,Math.max(1500,deadline-clock()))});
-     await page.waitForTimeout(1200);
-     const rs=await observe(page);
-     if(rs.type||rs.passwordForm||!allowed.includes(new URL(rs.url).hostname))continue;
-     const extraRefs=await page.evaluate(()=>{
-      const attrs=Array.from(document.querySelectorAll('[data-clipboard-text]')).map(e=>e.getAttribute('data-clipboard-text')||'').filter(Boolean);
-      const vals=Array.from(document.querySelectorAll('input,textarea')).map(e=>e.value||'').filter(v=>/^https:\/\//i.test(v));
-      return [...new Set([...attrs,...vals])];
-     }).catch(()=>[]);
-     const bodyText=[rs.text||'',...extraRefs].filter(Boolean).join('\n');
-     const foundRef=require('../lib/referral-extractor.cjs').extractPrimaryReferralUrl({body:bodyText,siteOrigin:origin});
-     if(foundRef){
-      record({...rs,text:bodyText,authenticationObserved:true,capturedAt:new Date(clock()).toISOString()});
-      break;
+  if(login==='session_observed'&&!blocked&&Array.isArray(config.fields)&&config.fields.includes('referral')&&captures.length<8&&clock()<deadline-2500){
+   let referralCaptured=false;
+   try{
+    const apiInvite=await page.evaluate(async()=>{
+     let token='';
+     for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i)||'';
+      if(/auth|token|jwt/i.test(k)){
+       let v=localStorage.getItem(k)||'';
+       try{const p=JSON.parse(v);if(typeof p==='string')v=p;else if(p?.auth_data)v=p.auth_data;else if(p?.token)v=p.token;}catch{}
+       if(typeof v==='string'&&v.length>15){token=v;break;}
+      }
      }
-    }catch{}
+     if(!token)return null;
+     const hdrs={Authorization:token,Accept:'application/json'};
+     const readInv=async()=>{const r=await fetch('/api/v1/user/invite/fetch',{headers:hdrs,credentials:'include'});if(!r.ok)return null;return await r.text();};
+     let body=await readInv();
+     if(!body)return null;
+     try{
+      const j=JSON.parse(body);
+      if(Array.isArray(j?.data?.codes)&&j.data.codes.length===0){
+       await fetch('/api/v1/user/invite/save',{method:'GET',headers:hdrs,credentials:'include'}).catch(()=>{});
+       body=await readInv()||body;
+       const j2=JSON.parse(body);
+       if(Array.isArray(j2?.data?.codes)&&j2.data.codes.length===0){
+        await fetch('/api/v1/user/invite/save',{method:'POST',headers:hdrs,credentials:'include'}).catch(()=>{});
+        body=await readInv()||body;
+       }
+      }
+     }catch{}
+     return {url:location.origin+'/api/v1/user/invite/fetch',body};
+    }).catch(()=>null);
+    if(apiInvite&&apiInvite.body&&require('../lib/referral-extractor.cjs').extractPrimaryReferralUrl({body:apiInvite.body,siteOrigin:origin})){
+     captures.push({url:apiInvite.url,body:apiInvite.body,observedAt:new Date(clock()).toISOString(),kind:'authorized_account_page',metadata:{representation:'browser_native_invite_http_json',authenticationObserved:true}});
+     referralCaptured=true;
+    }
+   }catch{}
+   if(!referralCaptured){
+    const referralUrl=config.referralRoute?origin+config.referralRoute:null;
+    const referralTargets=referralUrl&&safeReadUrl(referralUrl,allowed)?[referralUrl]:['/#/invites','/#/invite','/inv','/invite','/user/invite','/user/aff','/affiliates.php','/dashboard/invite'].map(p=>origin+p).filter(u=>safeReadUrl(u,allowed));
+    for(const refTarget of referralTargets){
+     if(seen.has(navigationKey(refTarget))||clock()>=deadline-2000)continue;
+     try{
+      await beforeNavigate(refTarget);
+      await page.goto(refTarget,{waitUntil:'domcontentloaded',timeout:Math.min(10000,Math.max(1500,deadline-clock()))});
+      await page.waitForTimeout(1200);
+      const rs=await observe(page);
+      if(rs.type||rs.passwordForm||!allowed.includes(new URL(rs.url).hostname))continue;
+      const extraRefs=await page.evaluate(()=>{
+       const attrs=Array.from(document.querySelectorAll('[data-clipboard-text]')).map(e=>e.getAttribute('data-clipboard-text')||'').filter(Boolean);
+       const vals=Array.from(document.querySelectorAll('input,textarea')).map(e=>e.value||'').filter(v=>/^https:\/\//i.test(v));
+       return [...new Set([...attrs,...vals])];
+      }).catch(()=>[]);
+      const bodyText=[rs.text||'',...extraRefs].filter(Boolean).join('\n');
+      const foundRef=require('../lib/referral-extractor.cjs').extractPrimaryReferralUrl({body:bodyText,siteOrigin:origin});
+      if(foundRef){
+       record({...rs,text:bodyText,authenticationObserved:true,capturedAt:new Date(clock()).toISOString()});
+       break;
+      }
+     }catch{}
+    }
    }
   }
   if(config.publicOnly===true)await publicEnvironment.save(context,{businessVisible:captures.some(c=>!['verification_checkpoint','auth_checkpoint'].includes(c.kind)&&c.body?.trim()),blocked:!!blocked});
