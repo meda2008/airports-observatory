@@ -25,7 +25,8 @@
   ],
   "refreshIntervalMs": 604800000,
   "fields": [
-    "refund"
+    "refund",
+    "referral"
   ],
   "policy": {
     "browser": "codex_builtin",

@@ -16,7 +16,8 @@
   "eligibility": "queued",
   "reason": "官网声明的公开套餐接口，保留客户端金额及配额单位契约，不认证、不建单或付款。",
   "fields": [
-    "pricing"
+    "pricing",
+    "referral"
   ],
   "refreshIntervalMs": 604800000,
   "policy": {

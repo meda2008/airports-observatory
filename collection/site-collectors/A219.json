@@ -16,7 +16,8 @@
   "eligibility": "native_account_required",
   "reason": "已由原生config.json恢复并核实同名后台，套餐接口403未登录；等待本次账号操作授权后正常认证，不重复第三方扫描。",
   "fields": [
-    "pricing"
+    "pricing",
+    "referral"
   ],
   "refreshIntervalMs": 604800000,
   "policy": {

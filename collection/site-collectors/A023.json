@@ -34,7 +34,8 @@
   "maxPages": 1,
   "enabled": true,
   "fields": [
-    "pricing"
+    "pricing",
+    "referral"
   ],
   "refreshIntervalMs": 604800000,
   "challengePolicy": "checkpoint",

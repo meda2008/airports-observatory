@@ -57,7 +57,8 @@
   "enabled": false,
   "fields": [
     "pricing",
-    "payment"
+    "payment",
+    "referral"
   ],
   "refreshIntervalMs": 604800000,
   "challengePolicy": "checkpoint",

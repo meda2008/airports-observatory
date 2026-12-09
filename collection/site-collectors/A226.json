@@ -16,7 +16,8 @@
   "reason": "官网原生套餐接口要求认证，公开配置要求邀请码及邮箱验证；不猜测邀请码或重置账号。",
   "fields": [
     "pricing",
-    "payment"
+    "payment",
+    "referral"
   ],
   "refreshIntervalMs": 604800000,
   "policy": {
