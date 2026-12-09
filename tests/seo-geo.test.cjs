@@ -192,3 +192,10 @@ test('renderAirportPage shows primary billing period in 4-column table and folds
   assert.ok(html.includes('"@type":"FAQPage"'));
   assert.ok(html.includes('<link rel="canonical" href="https://vpn.vigorai.top/airports/A066">'));
 });
+
+test('public index.html includes canonical, og:url, and WebSite JSON-LD url', () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'deploy-service', 'public', 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('<link rel="canonical" href="https://vpn.vigorai.top/">'));
+  assert.ok(indexHtml.includes('<meta property="og:url" content="https://vpn.vigorai.top/">'));
+  assert.ok(indexHtml.includes('"@type":"WebSite","name":"航向 · 机场套餐目录与比价","url":"https://vpn.vigorai.top/"'));
+});
