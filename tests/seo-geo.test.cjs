@@ -199,3 +199,63 @@ test('public index.html includes canonical, og:url, and WebSite JSON-LD url', ()
   assert.ok(indexHtml.includes('<meta property="og:url" content="https://vpn.vigorai.top/">'));
   assert.ok(indexHtml.includes('"@type":"WebSite","name":"航向 · 机场套餐目录与比价","url":"https://vpn.vigorai.top/"'));
 });
+
+test('social links (X and YouTube) appear in index.html, JSON-LD sameAs, and SSR pages', () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'deploy-service', 'public', 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('href="https://x.com/willi29230"'));
+  assert.ok(indexHtml.includes('href="https://www.youtube.com/@vigor-gpt"'));
+  assert.ok(indexHtml.includes('"sameAs":["https://x.com/willi29230","https://www.youtube.com/@vigor-gpt"]'));
+
+  const guidesHtml = seoGeo.renderGuidesIndexPage({origin: 'https://vpn.vigorai.top', evidenceAsOf: '2026-12-09'});
+  assert.ok(guidesHtml.includes('href="https://x.com/willi29230"'));
+  assert.ok(guidesHtml.includes('href="https://www.youtube.com/@vigor-gpt"'));
+});
+
+test('Google AdSense helpers validate client/slot, render ads.txt, and web.cjs injects AdSense on public / only', async () => {
+  assert.equal(seoGeo.normalizeAdSenseClient('ca-pub-1234567890123456'), 'ca-pub-1234567890123456');
+  assert.equal(seoGeo.normalizeAdSenseClient('invalid-id<script>'), '');
+  assert.equal(seoGeo.renderAdsTxt({client: 'ca-pub-1234567890123456'}), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n');
+  assert.equal(seoGeo.renderAdsTxt({client: ''}), '');
+  const {isPublicPageRoute} = require('../deploy-service/three-services/public-gateway.cjs');
+  assert.equal(isPublicPageRoute('/ads.txt'), true);
+
+  const webServer = createWebServer({
+    upstream: 'http://127.0.0.1:9',
+    proxyKey: 'a'.repeat(64),
+    adsenseClient: 'ca-pub-1234567890123456',
+    adsenseHomeSlot: '9876543210',
+    gatewayOptions: {
+      publicWebHosts: 'vpn.vigorai.top',
+      adminHost: 'admin.vigorai.top',
+      apiHost: 'api.vigorai.top',
+      frontendOrigin: 'https://vpn.vigorai.top',
+      adminToken: require('node:crypto').randomBytes(24).toString('hex')
+    }
+  });
+  await new Promise((resolve) => webServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = webServer.address().port;
+    const getWithHost = (host, reqPath = '/') => new Promise((resolve, reject) => {
+      const req = require('node:http').request({hostname: '127.0.0.1', port, path: reqPath, method: 'GET', headers: {host}}, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8')}));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    const homeRes = await getWithHost('vpn.vigorai.top', '/');
+    assert.equal(homeRes.status, 200);
+    assert.ok(homeRes.body.includes('meta name="google-adsense-account" content="ca-pub-1234567890123456"'));
+    assert.ok(homeRes.body.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1234567890123456'));
+    assert.ok(homeRes.body.includes('data-ad-slot="9876543210"'));
+    assert.ok((homeRes.headers['content-security-policy'] || '').includes('pagead2.googlesyndication.com'));
+
+    const adminRes = await getWithHost('admin.vigorai.top', '/');
+    assert.equal(adminRes.status, 200);
+    assert.ok(!adminRes.body.includes('adsbygoogle.js'));
+    assert.ok(!(adminRes.headers['content-security-policy'] || '').includes('pagead2.googlesyndication.com'));
+  } finally {
+    await new Promise((resolve) => webServer.close(resolve));
+  }
+});

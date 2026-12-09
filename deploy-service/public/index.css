@@ -1194,6 +1194,43 @@ footer:not(.site-footer) {
   white-space: nowrap;
 }
 
+.footer-social {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.footer-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-secondary, var(--muted));
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.footer-social-link:hover {
+  color: var(--ink);
+  border-color: var(--accent, var(--line-strong, var(--line)));
+}
+
+.ad-slot {
+  max-width: 1200px;
+  margin: 24px auto;
+  padding: 0 16px;
+  min-height: 90px;
+  text-align: center;
+}
+
 [hidden] {
   display: none !important;
 }

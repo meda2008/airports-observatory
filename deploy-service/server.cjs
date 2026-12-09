@@ -291,6 +291,13 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     res.end(req.method==='HEAD'?undefined:seo.renderRobotsTxt({origin:seo.requestOrigin(req, undefined, secureRequest(req))}));
     return;
    }
+   if(route==='/ads.txt'){
+    const seo=require('./seo-geo.cjs'),body=seo.renderAdsTxt();
+    if(!body)return send(res,404,{error:'Not found'});
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.end(req.method==='HEAD'?undefined:body);
+    return;
+   }
    if(route==='/sitemap.xml'){
     const seo=require('./seo-geo.cjs');
     const items=catalogDb?.publication()?catalogDb.searchExport().catalog:serviceProvider().rawExport().catalog;
