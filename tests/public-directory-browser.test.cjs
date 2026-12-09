@@ -106,8 +106,8 @@ test('payment filters require every named method in both public views', async (t
   await page.locator('#catalog-nav').click();
   await page.locator('.service-card').first().waitFor();
   const catalogPayment = page.locator('#catalog-payment');
-  assert.match(await catalogPayment.getAttribute('aria-describedby'), /catalog-payment-hint/);
-  assert.match(await page.locator('#catalog-payment-hint').innerText(), /须全部有记录/);
+  assert.equal(await catalogPayment.getAttribute('aria-describedby'), null);
+  assert.equal(await page.locator('#catalog-payment-hint').count(), 0);
   await catalogPayment.fill('支付宝；USDT');
   await Promise.all([
     page.waitForResponse(r => new URL(r.url()).searchParams.get('payment') === '支付宝；USDT' && r.ok()),
