@@ -178,6 +178,14 @@
             <div class="section-heading">
               <h2>等待处理的访问断点</h2>
               <div class="console-actions">
+                <label class="inline-filter" for="checkpoint-type-filter">分类
+                  <select id="checkpoint-type-filter">
+                    <option value="all">全部断点</option>
+                    <option value="human_verification">需人工过检（CF/验证码）</option>
+                    <option value="auth_email">登录与邮箱</option>
+                    <option value="other">其他受阻</option>
+                  </select>
+                </label>
                 <button id="clear-open-checkpoints" class="button-secondary" type="button">清除待处理断点</button>
                 <button id="clear-all-checkpoints" class="button-secondary" type="button">清空全部断点</button>
               </div>
@@ -245,7 +253,7 @@
             <div id="collector-empty" class="empty-state">从左侧选择站点，查看配置与最近验证。</div>
             <div id="collector-detail" hidden>
               <div class="section-heading">
-                <div><h3 id="collector-name"></h3><p id="collector-meta" class="subtle"></p></div>
+                <div><h3 id="collector-name"></h3><p id="collector-meta" class="subtle"></p><p id="collector-auth-status" class="subtle"></p></div>
                 <span id="draft-status" class="status-chip" role="status"></span>
               </div>
               <p id="revision-warning" class="pending-note" hidden></p>

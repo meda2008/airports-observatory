@@ -14,8 +14,9 @@ const CRED_PATH = process.env.CREDENTIALS_FILE || '/run/secrets/website-credenti
 const SESS_DIR = process.env.STANDALONE_SESSION_DIR || '/collector-state/browser-sessions';
 const MAILBOX_OTP_URL = process.env.MAILBOX_OTP_URL || '';
 const MAILBOX_OTP_TOKEN = process.env.MAILBOX_OTP_TOKEN || '';
-const PREV_PATH = '/collector-state/referral-harvest-v2-20261205.json';
-const OUT_PATH = '/collector-state/referral-harvest-v3-20261205.json';
+function cliArg(flag) { const i = process.argv.indexOf(flag); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : ''; }
+const PREV_PATH = cliArg('--prev') || process.env.REFERRAL_PREV_FILE || '/collector-state/referral-harvest-latest.json';
+const OUT_PATH = cliArg('--out') || process.env.REFERRAL_OUT_FILE || '/collector-state/referral-harvest-latest.json';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const PW_CONCURRENCY = 4;
 
@@ -95,8 +96,20 @@ function matchCreds(site, credData) {
   return { creds, altOrigin };
 }
 
-async function requestAuthorizedEmailOtp({ origin, recipient, requestedAt }) {
-  if (!MAILBOX_OTP_URL) return null;
+async function requestAuthorizedEmailOtp({ siteId, origin, recipient, requestedAt }) {
+  if (!MAILBOX_OTP_URL) {
+    try {
+      const gmail = require('../deploy-service/gmail-readonly-code.cjs');
+      if (gmail.resolveConfiguredMailbox()) {
+        const provider = gmail.createProvider();
+        const found = siteId && gmail.hasSiteBinding(siteId)
+          ? await provider.findCode({ siteId, origin, recipient, requestedAt })
+          : await provider.findAnyCode({ origin, recipient, requestedAt });
+        if (found) return validateEmailCode(found, { origin, recipient, requestedAt });
+      }
+    } catch {}
+    return null;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 35000);
   try {

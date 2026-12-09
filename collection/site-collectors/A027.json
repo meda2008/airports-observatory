@@ -26,7 +26,8 @@
   "refreshIntervalMs": 604800000,
   "fields": [
     "pricing",
-    "website"
+    "website",
+    "referral"
   ],
   "policy": {
     "browser": "codex_builtin",

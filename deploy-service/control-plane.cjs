@@ -22,7 +22,28 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
   return{status,connected:status==='connected',lastHeartbeat:h?.updatedAt||null,runnerName:h?.details?.runnerName||name,executionMode:mode,reason,...scope};
  }
  function brief(heartbeats){const settings=control.getControl();return{control:settings,runtime:runtime(settings,heartbeats)};}
- function list({q,siteId}={}){return{items:control.listProfiles({q,siteId}).map(p=>({...p,recovery:require('./collector-recovery-actions.cjs').forProfile(p),staticValidation:registry.get(p.siteId)?.staticValidation||{status:'not_checked'}})),...brief()};}
+ function inspectAuthStatus(profile){
+  const cfg=profile?.config||{};
+  const fs=require('node:fs'),path=require('node:path');
+  let hasCredentialBinding=false,hasSavedSession=false,sessionUpdatedAt=null,gmailOtpReady=false;
+  try{
+   const standalone=require('./standalone-collector.cjs');
+   hasCredentialBinding=!!standalone.loadCredential(cfg);
+   const sessionDir=process.env.STANDALONE_SESSION_DIR||'/collector-state/browser-sessions';
+   const candidates=[];
+   if(typeof cfg.entryUrl==='string'&&cfg.entryUrl.startsWith('http')){
+    const origin=new URL(cfg.entryUrl).origin;
+    if(typeof standalone.sessionPath==='function')candidates.push(standalone.sessionPath(profile.siteId,origin,sessionDir));
+   }
+   candidates.push(path.join(sessionDir,'v2board-generic',profile.siteId,'session.json'));
+   for(const f of candidates){
+    try{const st=fs.statSync(f);if(st.isFile()&&st.size>2){hasSavedSession=true;const iso=st.mtime.toISOString();if(!sessionUpdatedAt||iso>sessionUpdatedAt)sessionUpdatedAt=iso;}}catch{}
+   }
+  }catch{}
+  try{const g=require('./gmail-readonly-code.cjs');gmailOtpReady=g.hasSiteBinding(profile.siteId)||!!g.resolveConfiguredMailbox();}catch{}
+  return{hasCredentialBinding,hasSavedSession,sessionUpdatedAt,gmailOtpReady,referralEnabled:Array.isArray(cfg.fields)&&cfg.fields.includes('referral')};
+ }
+ function list({q,siteId}={}){return{items:control.listProfiles({q,siteId}).map(p=>({...p,authStatus:inspectAuthStatus(p),recovery:require('./collector-recovery-actions.cjs').forProfile(p),staticValidation:registry.get(p.siteId)?.staticValidation||{status:'not_checked'}})),...brief()};}
  function status(page,checkpointPage){
   const limit=page?50:1000,offset=page?(page-1)*limit:0;
   const runs=control.listRuns({limit:page?limit+1:limit,offset});

@@ -187,6 +187,16 @@ function capabilityValue(capabilities, aliases) { if (Array.isArray(capabilities
 function renderSelectedStatus(c) {
   if (!draft) return;
   $('#collector-meta').textContent = `${c.siteId} · 编辑版本 v${show(draft.revision)} · 当前服务端 v${show(c.revision)} · 下次调度 ${show(c.nextRunAt)}`;
+  const authBox = $('#collector-auth-status');
+  if (authBox) {
+    const st = c.authStatus || {};
+    authBox.textContent = [
+      '凭据：' + (st.hasCredentialBinding ? '已绑定' : '未配置'),
+      '会话：' + (st.hasSavedSession ? '已缓存' + (st.sessionUpdatedAt ? '（' + st.sessionUpdatedAt.slice(0, 10) + '）' : '') : '未缓存'),
+      'Gmail 验证码：' + (st.gmailOtpReady ? '已就绪' : '未配置'),
+      '推荐链接：' + (st.referralEnabled ? '已开启' : '未开启')
+    ].join(' · ');
+  }
   const warning = $('#revision-warning'); warning.hidden = c.revision === draft.revision;
   warning.textContent = '服务端配置已有新版本，当前草稿仍保留。保存可能发生版本冲突；请复制需要的修改，再还原到最新配置核对。';
   $('#toggle-site').textContent = (draft.enabled ?? draft.config?.enabled) === true ? '停用此站点' : '启用此站点';
@@ -305,9 +315,18 @@ function renderJobs(page) {
   jobPage = page;
   updateJobPager();
 }
+function checkpointCategory(i) {
+  const t = String(i?.type || '').toLowerCase();
+  if (/cloudflare|captcha|access_gate|verification|vercel_security|waf/.test(t)) return 'human_verification';
+  if (/login|credential|auth|email|mailbox|session|otp/.test(t)) return 'auth_email';
+  return 'other';
+}
+function checkpointCategoryLabel(cat) {
+  return cat === 'human_verification' ? '需人工过检' : cat === 'auth_email' ? '登录与邮箱' : '其他受阻';
+}
 function checkpointCard(i) {
-  const row = el('article', null, 'job-card'), id = i.id || i.checkpointId;
-  row.append(el('strong', `${show(i.siteId)} · ${show(i.type)}`), facts({ ...i, recordedAt: i.createdAt ?? i.observedAt }, [['status', '断点状态'], ['stage', '保留阶段'], ['reason', '受阻原因'], ['recordedAt', '记录时间'], ['requestedAction', '所需操作']]), safeLink(i.url, '打开已记录页面 ↗'));
+  const row = el('article', null, 'job-card'), id = i.id || i.checkpointId, cat = checkpointCategory(i);
+  row.append(el('strong', `[${checkpointCategoryLabel(cat)}] ${show(i.siteId)} · ${show(i.type)}`), facts({ ...i, recordedAt: i.createdAt ?? i.observedAt }, [['status', '断点状态'], ['stage', '保留阶段'], ['reason', '受阻原因'], ['recordedAt', '记录时间'], ['requestedAction', '所需操作']]), safeLink(i.url, '打开已记录页面 ↗'));
   const canResume = i.canResume ?? !['resolved', 'cancelled', 'canceled', 'closed', 'completed', 'resumed'].includes(String(i.status).toLowerCase());
   if (id) {
     const actions = el('div', null, 'console-actions');
@@ -319,7 +338,9 @@ function checkpointCard(i) {
   return row;
 }
 function renderCheckpoints(data) {
-  updateRows($('#checkpoints'), list(data?.items || data), i => i.id || i.checkpointId, checkpointCard, '暂无访问断点。');
+  const filter = $('#checkpoint-type-filter')?.value || 'all';
+  const items = list(data?.items || data).filter(i => filter === 'all' || checkpointCategory(i) === filter);
+  updateRows($('#checkpoints'), items, i => i.id || i.checkpointId, checkpointCard, filter === 'all' ? '暂无访问断点。' : '当前分类下暂无断点。');
 }
 function renderCollectionEvents(items) { const box = $('#collection-events'); box.replaceChildren(); if (!list(items).length) box.append(el('p', '暂无服务端事件。', 'subtle')); else for (const i of items) box.append(raw(i, `${show(i.createdAt || i.observedAt || i.timestamp)} · ${show(i.type || i.event || i.status)}`)); }
 function diffTable(d) { const container = el('div', null, 'proposal-diff'); container.append(el('p', `提案版本 ${show(d.expectedRevision)} · 当前资料版本 ${show(d.currentRevision)}`, 'subtle')); const before = d.before || {}, after = d.after || d.patch || {}, keys = [...new Set([...Object.keys(before), ...Object.keys(after), ...Object.keys(d.patch || {})])]; if (!keys.length) container.append(el('p', '没有返回可比较的字段，请核对完整提案和证据。', 'pending-note')); else { const table = el('table', null, 'data-table diff-table'), header = el('tr'), body = el('tbody'); header.append(el('th', '字段'), el('th', '原值'), el('th', '拟更新值')); const head = el('thead'); head.append(header); for (const key of keys) { const r = el('tr'); r.append(el('th', key), el('td', show(before[key])), el('td', show(Object.hasOwn(after, key) ? after[key] : before[key]))); body.append(r); } table.append(head, body); const scroll = el('div', null, 'table-scroll'); scroll.append(table); container.append(scroll); } container.append(raw(d, '完整提案与安全事实')); return container; }
@@ -502,11 +523,11 @@ function clearSession(message, { alert = false, focus = false } = {}) {
   for (const id of ['jobs', 'checkpoints']) rowLists.delete($('#' + id));
   for (const id of ['workspace', 'collector-detail', 'revision-warning', 'batch-results', 'reparse-results', 'batch-review-results', 'candidate-pagination']) $('#' + id).hidden = true;
   $('#collector-empty').hidden = false;
-  $('#collector-status-filter').value = 'all';
+  $('#collector-status-filter').value = 'all'; if ($('#checkpoint-type-filter')) $('#checkpoint-type-filter').value = 'all';
   for (const id of ['kpi-pending-proposals', 'kpi-blocked-jobs', 'kpi-pending-candidates', 'kpi-referral-bound', 'kpi-clicks-30d']) $('#' + id).textContent = '—';
   for (const id of ['auth-form', 'collector-config', 'collector-search', 'referral']) $('#' + id).reset();
   for (const id of ['token', 'reviewer', 'site-search', 'config-entry', 'config-pages', 'config-interval', 'config-fields', 'config-advanced']) $('#' + id).value = '';
-  for (const id of ['collector-name', 'collector-meta', 'collector-count', 'proposal-count', 'validation-meta', 'validation-basis', 'revision-warning', 'draft-status', 'toggle-site']) $('#' + id).textContent = '';
+  for (const id of ['collector-name', 'collector-meta', 'collector-auth-status', 'collector-count', 'proposal-count', 'validation-meta', 'validation-basis', 'revision-warning', 'draft-status', 'toggle-site']) $('#' + id).textContent = '';
   for (const id of ['update-service', 'database', 'jobs', 'checkpoints', 'proposals', 'referral-results', 'candidate-results', 'collector-list', 'collection-summary', 'collection-events', 'validation-matrix', 'batch-results', 'reparse-results', 'batch-review-results', 'events']) $('#' + id).replaceChildren();
   for (const detail of $('#workspace').querySelectorAll('details')) detail.open = false;
   for (const id of ['sync', 'validate-all', 'auto-low-risk-review']) $('#' + id).disabled = false;
@@ -833,6 +854,7 @@ const initialSession = establishSession();
 })();
 
 $('#collector-status-filter').addEventListener('change', renderCollectorList);
+$('#checkpoint-type-filter')?.addEventListener('change', () => renderCheckpoints(load.collection?.checkpoints || []));
 $('#overview-refresh').addEventListener('click', async () => {
   const epoch = session;
   await load(false);
