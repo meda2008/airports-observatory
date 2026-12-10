@@ -7,7 +7,12 @@ test('deterministic needs parsing applies text intent and bounded monthly budget
 test('unsupported, negated, conflicting and partial needs never masquerade as fulfilled',()=>{const s=makeNeedsSearch({rawExport:()=>({catalog:[record('A001')]})});for(const needs of ['解锁Netflix','便宜，支持游戏','不需要便宜','稳定且便宜','月预算0','每月20元以上']){const r=s.search({needs});assert.equal(r.status,'unparsed_needs',needs);assert.equal(r.items.length,0);assert.ok(r.reason.includes('未完整解析'));}assert.equal(s.search({needs:'每月20元以内',currency:'USD'}).status,'unparsed_needs');assert.throws(()=>s.search({needs:'a'.repeat(301)}));assert.equal(s.search({criterion:'value',maxMonthly:'20'}).items.length,1);});
 test('calendar annual arithmetic uses independent expected 10 per month and 0.1 per GB',()=>{assert.equal(comparison(plan,'CNY').monthlyAmount,10);assert.equal(comparison(plan,'CNY').costPerGB,0.1);});
 test('ambiguous or noncomparable prices cannot enter ranking',()=>{for(const change of [{currency:null},{amount:NaN},{amount:-1},{amountBasis:'advertised_starting_price_not_period_total'},{billingPeriod:'31天'},{soldOut:true},{addon:{name:'extra'}},{additionalCharges:{amount:1}},{sourceIds:[]},{observedAt:null}])assert.equal(comparison({...plan,...change},'CNY'),null);assert.equal(comparison(plan,'USD'),null);});
-test('G and one-off or ambiguous quotas never become GB denominators',()=>{for(const quota of ['每月100G','100GB','总量100GB','每月1TB'])assert.equal(comparison({...plan,quota},'CNY').costPerGB,null);});
+test('one-off, unlimited, conflicting or ambiguous quotas never become monthly GB denominators',()=>{
+ for(const quota of ['100GB','总量100GB','无限流量','UI月流量59GB；正文60GB/月（数值冲突，未裁定实际配额）','定制待咨询；100GB为卡片显示，实际配额未确认'])assert.equal(comparison({...plan,quota},'CNY').costPerGB,null);
+ assert.equal(comparison({...plan,quota:'每月100G'},'CNY').costPerGB,0.1);
+ assert.equal(comparison({...plan,quota:'100 GiB/月'},'CNY').costPerGB,0.1);
+ assert.equal(comparison({...plan,quota:'每月1TB'},'CNY').costPerGB,10/1024);
+});
 test('annotated explicit monthly and one-off GB quotas compute costPerGB',()=>{
  assert.equal(comparison({...plan,quota:'每月 60 GB（站方说明）'},'CNY').costPerGB,120/(12*60));
  assert.equal(comparison({...plan,quota:'每月 200GB 流量'},'CNY').costPerGB,120/(12*200));
@@ -25,7 +30,7 @@ test('display unit prices use original periods, explicit days and qualified quot
  assert.equal(fixed.costPerGB,.6);
  assert.equal(planUnitPrices({...plan,billingPeriod:'三年付'}).dailyAmount,120/1095);
  assert.equal(planUnitPrices({...plan,quota:'200GB',quotaReset:'不按每月重置'}).costPerGB,null);
- assert.equal(planUnitPrices({...plan,quota:'每月100G'}).costPerGB,null);
+ assert.equal(planUnitPrices({...plan,quota:'每月100G'}).costPerGB,0.1);
  const total=planUnitPrices({...plan,billingPeriod:'一次性（不限时）',quota:'总流量200GB'});
  assert.equal(total.dailyAmount,null);
  assert.equal(total.costPerGB,.6);
@@ -98,4 +103,19 @@ test('quarterly decimal price exactly at the cap qualifies in both views',()=>{
   assert.equal(s.search({...view,maxMonthly:'0.08'}).items.length,0);
   assert.deepEqual(s.search({...view,maxMonthly:'0.09',currency:'USD'}).items.map(item=>item.id),['A003']);
  }
+});
+
+test('extended quota formats (G/GiB/TB, multi-cycle fixed days, period totals, annual rates) compute accurate costPerGB',()=>{
+ assert.equal(planUnitPrices({...plan,billingPeriod:'月卡',quota:'50G/月（原文，计量基数未确认）'}).costPerGB,120/50);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'季卡',quota:'200G/月（原文，计量基数未确认）'}).costPerGB,120/600);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'31天',quota:'每31天500G'}).costPerGB,120/500);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'186天',quota:'每31天500G'}).costPerGB,120/3000);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'372天',quota:'每31天500G'}).costPerGB,120/6000);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'季付 / 93 天',quota:'300 GB',quotaReset:'按当前周期卡片原始流量记录；分配及重置规则未明确，不换算为月流量。'}).costPerGB,120/300);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'月付',quota:'1TB/月'}).costPerGB,120/1024);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'180天',quota:'页面称包含1TB，未明确月重置，保留原单位。'}).costPerGB,120/1024);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'每年',quota:'200 GB总量／一年'}).costPerGB,120/200);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'两年付',quota:'100G/年（不是100G/月）'}).costPerGB,120/200);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'月付',quota:'无限流量（30天）'}).costPerGB,null);
+ assert.equal(planUnitPrices({...plan,billingPeriod:'年',quota:'UI月流量59GB；正文60GB/月（数值冲突，未裁定实际配额）'}).costPerGB,null);
 });

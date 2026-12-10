@@ -722,7 +722,7 @@ function offerPrices(item, currency) {
     monthlyCurrency,
     converted,
     prices,
-    perGB: unitPriceText(prices, 'costPerGB') || '暂无数据',
+    perGB: unitPriceText(prices, 'costPerGB') || (/不限流量|无限流量|流量不限|unlimited/i.test(String(item.display?.quota || plan.quota || '')) ? '不限流量' : '暂无数据'),
     daily: unitPriceText(prices, 'dailyAmount') || '暂无数据'
   };
 }
