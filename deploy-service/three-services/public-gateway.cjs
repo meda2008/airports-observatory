@@ -21,6 +21,8 @@ const PUBLIC_PAGE_ROUTES = new Set([
   '/ads.txt',
   '/sitemap.xml',
   '/llms.txt',
+  '/methodology',
+  '/methodology/',
   '/guides',
   '/guides/'
 ]);

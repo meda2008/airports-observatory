@@ -2579,3 +2579,78 @@ footer:not(.site-footer) {
   line-height: 1.65;
   color: var(--ink-secondary, var(--muted));
 }
+
+
+/* GEO Answer Bricks & Horizontal Related Airports (Restrained Whitespace) */
+.geo-bricks {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.geo-brick {
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg, 12px);
+}
+
+.geo-brick h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.geo-brick-lead {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink);
+}
+
+.geo-params {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.related-airports-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.related-airport-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 10px);
+  text-decoration: none;
+  color: var(--ink);
+  transition: border-color 0.15s ease;
+}
+
+.related-airport-card:hover {
+  border-color: var(--accent-border, var(--ink-secondary));
+}
+
+.related-airport-card strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.related-airport-card span {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}

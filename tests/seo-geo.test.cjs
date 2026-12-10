@@ -270,3 +270,71 @@ test('Google AdSense helpers validate client/slot, render ads.txt, and web.cjs i
     await new Promise((resolve) => webServer.close(resolve));
   }
 });
+
+
+test('4-step GEO upgrades: answer bricks, 7 FAQs, horizontal similar links, 5 informational guides, and /methodology E-E-A-T page', () => {
+  const {isPublicPageRoute} = require('../deploy-service/three-services/public-gateway.cjs');
+  assert.equal(isPublicPageRoute('/methodology'), true);
+  assert.equal(isPublicPageRoute('/guides/iepl-vs-transit'), true);
+
+  const catalogItems = [
+    {id: 'A001', name: 'TestAirportA', coreInfo: {pricing: {plans: [{name: '月付', amount: 20, currency: 'CNY', billingPeriod: '月付', quota: '100GB/月', maxDevices: 3}]}}},
+    {id: 'A002', name: 'TestAirportB', coreInfo: {pricing: {plans: [{name: '月付', amount: 18, currency: 'CNY', billingPeriod: '月付', quota: '100GB/月', maxDevices: 5}]}}},
+    {id: 'A003', name: 'TestAirportC', coreInfo: {pricing: {plans: [{name: '月付', amount: 22, currency: 'CNY', billingPeriod: '月付', quota: '200GB/月', maxDevices: 3}]}}}
+  ];
+
+  // 1. Airport detail page has H2 answer bricks, 7 FAQs, and horizontal similar-price links
+  const detailHtml = seoGeo.renderAirportPage({
+    record: {
+      id: 'A001',
+      name: 'TestAirportA',
+      pricing: catalogItems[0].coreInfo.pricing,
+      payment: {methods: ['支付宝']},
+      refund: {summary: '24小时内未使用可退款'}
+    },
+    catalogItems,
+    link: {url: 'https://a.example/ref', type: 'verified_user_referral'},
+    origin: 'https://vpn.vigorai.top',
+    evidenceAsOf: '2026-12-10'
+  });
+  assert.ok(detailHtml.includes('class="plans-section geo-bricks"'));
+  assert.ok(detailHtml.includes('TestAirportA 2026 年套餐多少钱？入门门槛高吗？'));
+  assert.ok(detailHtml.includes('related-airports-grid'));
+  assert.ok(detailHtml.includes('/airports/A002') && detailHtml.includes('/airports/A003'));
+  assert.ok(detailHtml.includes('支持几台设备同时在线'));
+  assert.ok(detailHtml.includes('同价位的替代机场有哪些'));
+
+  // 2. All 5 informational intent-map guides render Article + FAQPage + BreadcrumbList + answer bricks
+  for (const slug of ['iepl-vs-transit', 'onetime-vs-monthly', 'avoid-runaway', 'protocols-clients', 'airport-vs-vpn']) {
+    const html = seoGeo.renderGuidePage({
+      slug,
+      catalogItems,
+      origin: 'https://vpn.vigorai.top',
+      evidenceAsOf: '2026-12-10'
+    });
+    assert.ok(html && html.includes('"@type":"Article"'), `Expected Article JSON-LD on ${slug}`);
+    assert.ok(html.includes('"@type":"FAQPage"'), `Expected FAQPage JSON-LD on ${slug}`);
+    assert.ok(html.includes('class="plans-section geo-bricks"'), `Expected answer bricks on ${slug}`);
+    assert.ok(html.includes('/methodology'), `Expected /methodology link on ${slug}`);
+  }
+
+  // 3. /methodology page renders Organization + Dataset + BreadcrumbList JSON-LD
+  const methodHtml = seoGeo.renderMethodologyPage({
+    origin: 'https://vpn.vigorai.top',
+    items: catalogItems,
+    evidenceAsOf: '2026-12-10'
+  });
+  assert.ok(methodHtml.includes('"@type":"Organization"'));
+  assert.ok(methodHtml.includes('"@type":"Dataset"'));
+  assert.ok(methodHtml.includes('"@type":"BreadcrumbList"'));
+  assert.ok(methodHtml.includes('静态参考汇率'));
+
+  // 4. robots.txt, sitemap.xml, and llms.txt include /methodology and informational guides
+  assert.ok(seoGeo.renderRobotsTxt({origin: 'https://vpn.vigorai.top'}).includes('Allow: /methodology'));
+  const sitemap = seoGeo.renderSitemapXml({origin: 'https://vpn.vigorai.top', items: catalogItems, lastmod: '2026-12-10'});
+  assert.ok(sitemap.includes('<loc>https://vpn.vigorai.top/methodology</loc>'));
+  assert.ok(sitemap.includes('<loc>https://vpn.vigorai.top/guides/iepl-vs-transit</loc>'));
+  const llms = seoGeo.renderLlmsTxt({origin: 'https://vpn.vigorai.top', items: catalogItems, evidenceAsOf: '2026-12-10'});
+  assert.ok(llms.includes('https://vpn.vigorai.top/methodology'));
+  assert.ok(llms.includes('https://vpn.vigorai.top/guides/iepl-vs-transit'));
+});

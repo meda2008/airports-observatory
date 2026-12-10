@@ -313,16 +313,25 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     res.end(req.method==='HEAD'?undefined:seo.renderLlmsTxt({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:base.evidenceAsOf}));
     return;
    }
+   if(route==='/methodology'||route==='/methodology/'){
+    const seo=require('./seo-geo.cjs'),base=serviceProvider();
+    const items=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
+    const html=seo.renderMethodologyPage({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:base.evidenceAsOf});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.end(req.method==='HEAD'?undefined:html);
+    return;
+   }
    if(/^\/airports\/A\d{3}$/.test(route)){
     const seo=require('./seo-geo.cjs'),id=route.slice('/airports/'.length);
     const base=serviceProvider();
+    const catalogItems=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
     const record=catalogDb?.publication()
      ?catalogDb.detail(id,{facts:publicFacts})?.item
-     :base.rawExport().catalog.find(r=>r.id===id);
+     :catalogItems.find(r=>r.id===id);
     if(!record)return send(res,404,{error:'记录不存在'});
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     const outboundRec={...record,officialUrl:record.officialUrl||record.website?.url||record.coreInfo?.website?.url};const link=require('../lib/needs-search.cjs').outbound(outboundRec,verifiedReferralLinks);
-    const html=seo.renderAirportPage({record:{...record,pricing:record.pricing||record.coreInfo?.pricing,payment:record.payment||record.coreInfo?.payment,refund:record.refund||record.coreInfo?.refund,website:record.website||record.coreInfo?.website},link,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    const html=seo.renderAirportPage({record:{...record,pricing:record.pricing||record.coreInfo?.pricing,payment:record.payment||record.coreInfo?.payment,refund:record.refund||record.coreInfo?.refund,website:record.website||record.coreInfo?.website},catalogItems,link,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
     res.end(req.method==='HEAD'?undefined:html);
     return;
