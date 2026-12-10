@@ -77,10 +77,73 @@ async function runMeasurementProxy({
     await Promise.allSettled(loops);store?.close();
   }
 }
+async function runCandidateDiscoveryLoop({
+  baseUrl,
+  token,
+  signal,
+  pollMs = 5000,
+  fetchImpl = globalThis.fetch,
+  discoverFn = require('./candidate-discovery.cjs').discoverNewAirports,
+  log = value => console.error(JSON.stringify(value))
+} = {}) {
+  const postInternal = async (pathname, body = {}) => {
+    const res = await fetchImpl(new URL(pathname, baseUrl), {
+      method: 'POST',
+      headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'},
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+      redirect: 'error'
+    });
+    if (!res.ok) throw Error(`candidate_discovery_api_${res.status}`);
+    return res.json();
+  };
+  while (!signal.aborted) {
+    try {
+      const claimed = await postInternal('/internal/candidate-discovery/claim', {});
+      const run = claimed?.run;
+      if (run?.runId) {
+        log({service: 'candidate_discovery', status: 'started', runId: run.runId, knownHosts: (run.existingHosts || []).length});
+        try {
+          const result = await discoverFn({existingHosts: run.existingHosts || [], fetchImpl});
+          await postInternal('/internal/candidate-discovery/complete', {
+            runId: run.runId,
+            status: 'completed',
+            candidates: result.candidates || [],
+            summary: {
+              scannedSources: result.scannedSources,
+              rawDomains: result.rawDomains,
+              probedHosts: result.probedHosts,
+              verifiedCount: result.verifiedCount,
+              rejectedReasons: result.rejectedReasons
+            }
+          });
+          log({service: 'candidate_discovery', status: 'completed', runId: run.runId, verifiedCount: result.verifiedCount});
+        } catch (err) {
+          try {
+            await postInternal('/internal/candidate-discovery/complete', {
+              runId: run.runId,
+              status: 'failed',
+              error: err?.message || 'candidate_discovery_failed'
+            });
+          } catch {}
+          log({service: 'candidate_discovery', status: 'failed', runId: run.runId, reason: err?.message || 'unknown'});
+        }
+        continue;
+      }
+    } catch {}
+    try {
+      await delay(pollMs, undefined, {signal});
+    } catch (error) {
+      if (signal.aborted) break;
+      throw error;
+    }
+  }
+}
 async function runCollectorRuntime({
  signal,baseUrl=process.env.INTERNAL_API_URL||process.env.COLLECTOR_API_URL||'http://api:8080',
  token=process.env.COLLECTOR_INTERNAL_TOKEN||require('node:fs').readFileSync(process.env.INTERNAL_TOKEN_FILE||process.env.COLLECTOR_INTERNAL_TOKEN_FILE||'/run/secrets/internal-token','utf8').trim(),
  webLoop=require('./collector-web-runtime.cjs').runCollectorLoop,
+ candidateDiscoveryLoop=runCandidateDiscoveryLoop,
  log=value=>console.error(JSON.stringify(value)),proxyRetryMs=5000,...measurementOptions
 }={}){
  const controller=new AbortController(),stop=()=>controller.abort();
@@ -91,6 +154,10 @@ async function runCollectorRuntime({
   await webLoop({signal:controller.signal,baseUrl,token});
   if(!controller.signal.aborted)throw Error('collector_web_loop_exited');
  });
+ const candidateDiscovery=Promise.resolve().then(async()=>{
+  if(controller.signal.aborted)return;
+  await candidateDiscoveryLoop({signal:controller.signal,baseUrl,token,log});
+ }).catch(()=>{});
  const measurement=(async()=>{
   while(!controller.signal.aborted){
    try{await runMeasurementProxy({...measurementOptions,signal:controller.signal,baseUrl,token});}
@@ -102,7 +169,7 @@ async function runCollectorRuntime({
   }
  })();
  try{await Promise.race([web,measurement]);}
- finally{stop();signal?.removeEventListener('abort',stop);await Promise.allSettled([web,measurement]);}
+ finally{stop();signal?.removeEventListener('abort',stop);await Promise.allSettled([web,measurement,candidateDiscovery]);}
 }
 if(require.main===module){const controller=new AbortController();process.once('SIGTERM',()=>controller.abort());process.once('SIGINT',()=>controller.abort());runCollectorRuntime({signal:controller.signal}).catch(()=>{console.error(JSON.stringify({service:'collector',status:'failed',reason:'collector_runtime_failed_no_secret_details'}));process.exitCode=1;});}
-module.exports={runCollectorRuntime,runMeasurementProxy,runMeasurementLoop,measurementPollDelay};
+module.exports={runCollectorRuntime,runMeasurementProxy,runMeasurementLoop,runCandidateDiscoveryLoop,measurementPollDelay};

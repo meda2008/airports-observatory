@@ -114,8 +114,12 @@
             <p class="eyebrow">前台投稿 + 自动发现脚本汇聚</p>
             <h2>新机场候选池</h2>
           </div>
-          <button id="candidate-list-btn" type="button" class="button-secondary">刷新待审核候选池</button>
+          <div class="console-actions">
+            <button id="candidate-discover-btn" type="button">立即发现新机场</button>
+            <button id="candidate-list-btn" type="button" class="button-secondary">刷新待审核候选池</button>
+          </div>
         </div>
+        <p id="candidate-discover-status" class="subtle" role="status" aria-live="polite"></p>
         <details id="candidate-panel">
           <summary>候选来源与收录规则</summary>
           <p class="subtle">审核来自前台用户提交或自动发现的机场网址。转正收录后会分配站点编号并安排采集，随后可绑定推荐链接。</p>

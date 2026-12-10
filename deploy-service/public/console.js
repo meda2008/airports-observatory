@@ -741,7 +741,57 @@ async function withCandidateRequest(work, label) {
   catch (e) { if (epoch === session) fail(label + '失败：' + e.message); }
   finally { if (epoch === session) { candidateBusy = false; updateCandidatePager(); } }
 }
-function loadCandidates(page) { return withCandidateRequest(epoch => readCandidatePage(page, epoch), '读取候选池'); }
+let candidateDiscoverTimer = null;
+function renderCandidateDiscoveryStatus(run) {
+  const el = $('#candidate-discover-status');
+  const btn = $('#candidate-discover-btn');
+  if (!el) return;
+  if (!run) { el.textContent = '点击「立即发现新机场」将由采集器从 GitHub 与公开目录扫描并验证面板指纹。'; if (btn) btn.disabled = false; return; }
+  const active = run.status === 'queued' || run.status === 'running';
+  if (btn) btn.disabled = active;
+  if (run.status === 'queued') {
+    el.textContent = `自发现任务已排队（${run.id.slice(0, 16)}…），等待采集器领取…`;
+  } else if (run.status === 'running') {
+    el.textContent = '正在扫描 GitHub 与公开目录并核验机场面板指纹，请稍候…';
+  } else if (run.status === 'failed') {
+    el.textContent = `上次自发现失败：${run.error || '未知错误'}`;
+  } else {
+    const s = run.summary || {};
+    const names = Array.isArray(s.insertedNames) && s.insertedNames.length ? `（${s.insertedNames.slice(0, 5).join('、')}）` : '';
+    el.textContent = `上次自发现完成：扫描 ${s.scannedSources ?? 0} 源 · 探测 ${s.probedHosts ?? 0} 个新域名 · 命中 ${s.verifiedCount ?? 0} 家面板 · 新增 ${s.insertedCount ?? 0} 条待审核候选${names}`;
+  }
+}
+async function pollCandidateDiscovery(epoch, refreshOnDone = false) {
+  if (epoch !== session || !authenticated) return;
+  clearTimeout(candidateDiscoverTimer);
+  try {
+    const d = await api('/api/admin/candidates/discover/status');
+    if (epoch !== session) return;
+    const run = d?.run || null;
+    renderCandidateDiscoveryStatus(run);
+    if (run && (run.status === 'queued' || run.status === 'running')) {
+      candidateDiscoverTimer = setTimeout(() => pollCandidateDiscovery(epoch, true), 3000);
+    } else if (refreshOnDone && run?.status === 'completed') {
+      record(`新机场自发现完成：新增 ${run.summary?.insertedCount ?? 0} 条候选`);
+      await loadCandidates(1);
+    }
+  } catch {}
+}
+$('#candidate-discover-btn')?.addEventListener('click', async () => {
+  if (!authenticated) return;
+  const epoch = session;
+  try {
+    const d = await api('/api/admin/candidates/discover', {actor: actor()});
+    if (epoch !== session) return;
+    renderCandidateDiscoveryStatus(d.run);
+    record(d.alreadyActive ? '新机场自发现任务已在执行中' : '已触发新机场自发现任务');
+    pollCandidateDiscovery(epoch, true);
+  } catch (e) { if (epoch === session) fail('触发新机场自发现失败：' + e.message); }
+});
+function loadCandidates(page) {
+  if (page === 1) pollCandidateDiscovery(session, false);
+  return withCandidateRequest(epoch => readCandidatePage(page, epoch), '读取候选池');
+}
 $('#candidate-list-btn').addEventListener('click', () => loadCandidates(1));
 $('#candidates-previous').addEventListener('click', () => loadCandidates(candidatePage - 1));
 $('#candidates-next').addEventListener('click', () => loadCandidates(candidatePage + 1));

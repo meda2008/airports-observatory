@@ -199,6 +199,14 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
      if(typeof input.id!=='string'||!['approve','reject'].includes(input.decision)||typeof input.reviewer!=='string'||!input.reviewer.trim())return send(res,400,{error:'需要候选ID、审核决定及审核人'});
      return send(res,200,store.reviewCandidate(input.id,{decision:input.decision,reviewer:input.reviewer,assignSiteId:input.assignSiteId}));
     }
+    if(req.method==='POST'&&route==='/api/admin/candidates/discover'){
+     let input={};try{input=await readJsonObject(req,{maxBytes:4096});}catch{}
+     const requestedBy=typeof input.actor==='string'&&input.actor.trim()?input.actor.trim():'admin';
+     return send(res,200,{ok:true,...store.enqueueCandidateDiscovery({requestedBy})});
+    }
+    if(req.method==='GET'&&route==='/api/admin/candidates/discover/status'){
+     return send(res,200,{run:store.latestCandidateDiscoveryRun()});
+    }
     if(req.method==='GET'&&route==='/api/admin/referrals')return send(res,200,{items:store.listReferrals().map(v=>pick(v,['siteId','recordId','url','disclosure','evidenceId','status','owner','verifiedAt','sourceIds'])),coverage:store.referralCoverage?.()||null});
     if(req.method==='DELETE'&&route==='/api/admin/referrals'){const siteId=url.searchParams.get('siteId');if(!siteId||siteId.length>100)return send(res,400,{error:'需要站点ID'});return send(res,200,store.deleteReferral(siteId));}
     if(req.method==='GET'&&route==='/api/admin/referrals/stats'){

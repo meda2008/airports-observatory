@@ -81,7 +81,9 @@ function createStore({filename,now=()=>Date.now()}={}){
  CREATE TABLE IF NOT EXISTS candidate_airports(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,hostname TEXT NOT NULL UNIQUE,source TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',assigned_site_id TEXT,submitted_at TEXT NOT NULL,reviewed_at TEXT,reviewer TEXT);
  CREATE INDEX IF NOT EXISTS candidate_airports_status ON candidate_airports(status,submitted_at DESC);
  CREATE TABLE IF NOT EXISTS outbound_clicks(site_id TEXT NOT NULL,link_type TEXT NOT NULL,day TEXT NOT NULL,clicks INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(site_id,link_type,day));
- CREATE TABLE IF NOT EXISTS admin_credentials(id INTEGER PRIMARY KEY CHECK(id=1),password_hash TEXT NOT NULL,salt TEXT NOT NULL,updated_at INTEGER NOT NULL);`);
+ CREATE TABLE IF NOT EXISTS admin_credentials(id INTEGER PRIMARY KEY CHECK(id=1),password_hash TEXT NOT NULL,salt TEXT NOT NULL,updated_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS candidate_discovery_runs(id TEXT PRIMARY KEY,status TEXT NOT NULL,requested_by TEXT NOT NULL DEFAULT 'admin',requested_at INTEGER NOT NULL,started_at INTEGER,finished_at INTEGER,summary_json TEXT,error TEXT);
+ CREATE INDEX IF NOT EXISTS candidate_discovery_runs_status ON candidate_discovery_runs(status,requested_at DESC);`);
  // Upgrade prior local databases without promoting legacy links to verified status.
  if(!db.prepare('PRAGMA table_info(referrals)').all().some(c=>c.name==='evidence_id'))db.exec('ALTER TABLE referrals ADD COLUMN evidence_id TEXT REFERENCES evidence(id)');
  db.exec('CREATE TABLE IF NOT EXISTS service_heartbeats(name TEXT PRIMARY KEY,status TEXT NOT NULL,details_json TEXT NOT NULL,updated_at TEXT NOT NULL)');
@@ -371,6 +373,66 @@ function createStore({filename,now=()=>Date.now()}={}){
   const stored=Buffer.from(row.passwordHash,'hex');
   return derived.length===stored.length&&crypto.timingSafeEqual(derived,stored);
  }
- return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,admitCollectedReferrals,batchSetReferrals,recordOutboundClick,listOutboundClickStats,autoApproveLowRiskProposals,submitCandidate,listCandidates,reviewCandidate,approvedCandidate,listApprovedCandidates,getAdminPasswordHash,setAdminPassword,verifyAdminPassword,close:()=>db.close()};
+ function formatCandidateDiscoveryRun(row){
+  if(!row)return null;
+  let summary=null;try{summary=row.summary_json?JSON.parse(row.summary_json):null;}catch{}
+  return {id:row.id,status:row.status,requestedBy:row.requested_by,requestedAt:iso(row.requested_at),startedAt:iso(row.started_at),finishedAt:iso(row.finished_at),summary,error:row.error||null};
+ }
+ function collectKnownHostnames(){
+  const hosts=new Set();
+  const addUrl=raw=>{try{const u=new URL(String(raw||'').trim());if(u.hostname)hosts.add(u.hostname.toLowerCase());}catch{}};
+  if(tableExists(db,'catalog_records'))for(const r of db.prepare('SELECT website_url FROM catalog_records').all())addUrl(r.website_url);
+  if(tableExists(db,'sites'))for(const r of db.prepare('SELECT config FROM sites').all()){try{const c=JSON.parse(r.config||'{}');addUrl(c.entryUrl);for(const h of c.allowedHosts||[])if(h)hosts.add(String(h).toLowerCase());}catch{}}
+  if(tableExists(db,'referrals'))for(const r of db.prepare('SELECT url FROM referrals').all())addUrl(r.url);
+  if(tableExists(db,'candidate_airports'))for(const r of db.prepare('SELECT hostname FROM candidate_airports').all())if(r.hostname)hosts.add(String(r.hostname).toLowerCase());
+  return [...hosts];
+ }
+ function enqueueCandidateDiscovery({requestedBy='admin'}={}){
+  return tx(()=>{
+   const now=Date.now();
+   db.prepare("UPDATE candidate_discovery_runs SET status='failed',finished_at=?,error='discovery_run_timed_out' WHERE status='running' AND started_at IS NOT NULL AND started_at<?").run(now,now-10*60*1000);
+   const active=db.prepare("SELECT * FROM candidate_discovery_runs WHERE status IN ('queued','running') ORDER BY requested_at DESC LIMIT 1").get();
+   if(active)return {alreadyActive:true,run:formatCandidateDiscoveryRun(active)};
+   const id='canddisc_'+crypto.randomUUID();
+   db.prepare("INSERT INTO candidate_discovery_runs(id,status,requested_by,requested_at) VALUES(?,?,?,?)").run(id,'queued',String(requestedBy||'admin').slice(0,80),now);
+   return {alreadyActive:false,run:formatCandidateDiscoveryRun(db.prepare('SELECT * FROM candidate_discovery_runs WHERE id=?').get(id))};
+  });
+ }
+ function latestCandidateDiscoveryRun(){
+  return formatCandidateDiscoveryRun(db.prepare('SELECT * FROM candidate_discovery_runs ORDER BY requested_at DESC LIMIT 1').get());
+ }
+ function claimCandidateDiscovery(){
+  return tx(()=>{
+   const now=Date.now();
+   db.prepare("UPDATE candidate_discovery_runs SET status='failed',finished_at=?,error='discovery_run_timed_out' WHERE status='running' AND started_at IS NOT NULL AND started_at<?").run(now,now-10*60*1000);
+   const running=db.prepare("SELECT id FROM candidate_discovery_runs WHERE status='running' LIMIT 1").get();
+   if(running)return null;
+   const queued=db.prepare("SELECT * FROM candidate_discovery_runs WHERE status='queued' ORDER BY requested_at ASC LIMIT 1").get();
+   if(!queued)return null;
+   db.prepare("UPDATE candidate_discovery_runs SET status='running',started_at=? WHERE id=?").run(now,queued.id);
+   return {runId:queued.id,existingHosts:collectKnownHostnames()};
+  });
+ }
+ function completeCandidateDiscovery({runId,status='completed',candidates=[],summary={},error=null}={}){
+  if(typeof runId!=='string'||!runId.trim())throw Error('runId required');
+  const row=db.prepare('SELECT * FROM candidate_discovery_runs WHERE id=?').get(runId);
+  if(!row)throw Error('discovery run not found');
+  let insertedCount=0,duplicateCount=0,rejectedCount=0;
+  const insertedNames=[];
+  if(status==='completed'&&Array.isArray(candidates)){
+   for(const c of candidates.slice(0,100)){
+    try{
+     const res=submitCandidate({name:c?.name,url:c?.url,source:c?.source||'auto_discovery',note:c?.note||''});
+     if(res.duplicate)duplicateCount++;
+     else{insertedCount++;if(insertedNames.length<10)insertedNames.push(res.candidate.name);}
+    }catch{rejectedCount++;}
+   }
+  }
+  const finalSummary={...(summary&&typeof summary==='object'?summary:{}),insertedCount,duplicateCount,rejectedCount,insertedNames};
+  const finalStatus=status==='failed'?'failed':'completed';
+  db.prepare('UPDATE candidate_discovery_runs SET status=?,finished_at=?,summary_json=?,error=? WHERE id=?').run(finalStatus,Date.now(),JSON.stringify(finalSummary),error?String(error).slice(0,300):null,runId);
+  return formatCandidateDiscoveryRun(db.prepare('SELECT * FROM candidate_discovery_runs WHERE id=?').get(runId));
+ }
+ return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,admitCollectedReferrals,batchSetReferrals,recordOutboundClick,listOutboundClickStats,autoApproveLowRiskProposals,submitCandidate,listCandidates,reviewCandidate,approvedCandidate,listApprovedCandidates,enqueueCandidateDiscovery,latestCandidateDiscoveryRun,claimCandidateDiscovery,completeCandidateDiscovery,getAdminPasswordHash,setAdminPassword,verifyAdminPassword,close:()=>db.close()};
 }
 module.exports={createStore,WEEK,performanceSourceIds,importedReferrals,referralSnapshot};

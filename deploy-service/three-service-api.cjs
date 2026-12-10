@@ -212,6 +212,8 @@ function createThreeServiceApi({filename,adminToken,internalToken,proxyKey=null,
    }
    const input=await readJson(req);
    if(url.pathname==='/internal/measurement-worker'){const value=await dispatchMeasurementWorker(measurements,input);send(200,{ok:true,value:value===undefined?null:value});return;}
+   if(url.pathname==='/internal/candidate-discovery/claim'){send(200,{ok:true,run:store.claimCandidateDiscovery()});return;}
+   if(url.pathname==='/internal/candidate-discovery/complete'){send(200,{ok:true,run:store.completeCandidateDiscovery(input)});return;}
    const match=url.pathname.match(/^\/internal\/web-collector\/([a-z]+)$/);if(match&&Object.hasOwn(webOps,match[1])){send(200,await webOps[match[1]](input));return;}
    send(404,{error:'internal_operation_not_found'});
   }catch(error){
