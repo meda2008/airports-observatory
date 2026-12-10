@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {makeNeedsSearch,comparison,planUnitPrices,outbound}=require('../lib/needs-search.cjs');
+const {makeNeedsSearch,comparison,planUnitPrices,resolveRecordPlanCurrency,outbound}=require('../lib/needs-search.cjs');
 const plan={name:'SYNTHETIC',amount:120,currency:'CNY',billingPeriod:'年付',amountBasis:'original_billing_period_total',quota:'每月100GB',sourceIds:['synthetic'],observedAt:'2026-11-01T00:00:00Z'};
 const record=(id,p=plan)=>({id,name:id,officialUrl:'https://example.com/',coreInfo:{pricing:{plans:[p]}}});
 test('deterministic needs parsing applies text intent and bounded monthly budgets',()=>{const s=makeNeedsSearch({rawExport:()=>({catalog:[record('A001'),record('A002',{...plan,amount:360})]})});const r=s.search({needs:'我想要便宜的，每月20元以内',criterion:'value'});assert.equal(r.criterion,'cheap');assert.deepEqual(r.items.map(i=>i.id),['A001']);assert.ok(r.limitations[0].includes('20 CNY'));assert.equal(s.search({needs:'性价比高，月预算20'}).criterion,'value');assert.equal(s.search({needs:'月预算20',maxMonthly:'5'}).items.length,0);assert.equal(s.search({needs:'稳定'}).status,'abstain');assert.equal(s.search({needs:'速度快'}).status,'abstain');});
@@ -118,4 +118,25 @@ test('extended quota formats (G/GiB/TB, multi-cycle fixed days, period totals, a
  assert.equal(planUnitPrices({...plan,billingPeriod:'两年付',quota:'100G/年（不是100G/月）'}).costPerGB,120/200);
  assert.equal(planUnitPrices({...plan,billingPeriod:'月付',quota:'无限流量（30天）'}).costPerGB,null);
  assert.equal(planUnitPrices({...plan,billingPeriod:'年',quota:'UI月流量59GB；正文60GB/月（数值冲突，未裁定实际配额）'}).costPerGB,null);
+});
+
+test('record-aware currency resolution and sibling-tier quota disambiguation preserve strict standalone boundaries',()=>{
+ const base={amountBasis:'original_billing_period_total',sourceIds:['synthetic'],observedAt:'2026-11-01T00:00:00Z'};
+ const symPlan={...base,name:'Tier A · 季付',amount:15,currency:null,currencySymbol:'¥',billingPeriod:'季付',quota:'1T'};
+ const monthPlan={...base,name:'Tier A · 月付',amount:5,currency:'CNY',billingPeriod:'月付',quota:'1T'};
+ const rec={id:'A900',name:'Rec',officialUrl:'https://example.com/',coreInfo:{pricing:{plans:[monthPlan,symPlan]},payment:{status:'observed',methods:['支付宝'],sourceIds:['synthetic']}}};
+ // Standalone without record stays null
+ assert.equal(comparison(symPlan,'CNY'),null);
+ assert.equal(planUnitPrices(symPlan).costPerGB,null);
+ // With record evidence, ¥ resolves to CNY and sibling tier disambiguates 1T as monthly (3*1024 GB)
+ assert.equal(resolveRecordPlanCurrency(symPlan,rec),'CNY');
+ assert.equal(comparison(symPlan,'CNY',{record:rec}).costPerGB,5/1024);
+ assert.equal(planUnitPrices(symPlan,rec.coreInfo.pricing.plans).costPerGB,15/(3*1024));
+ // JPY mention blocks ¥ -> CNY resolution
+ const jpyRec={...rec,coreInfo:{...rec.coreInfo,pricing:{plans:[{...symPlan,currency:null}],summary:'日元结算'}}};
+ assert.equal(resolveRecordPlanCurrency(symPlan,jpyRec),null);
+ // Scaling-quota sibling tier (period total): 150 GiB/mo -> 2000 GiB/yr
+ const dlerM={...base,name:'Pass Iron',amount:20,currency:'CNY',billingPeriod:'月付',quota:'150 GiB'};
+ const dlerY={...base,name:'Pass Iron',amount:192,currency:'CNY',billingPeriod:'年付',quota:'2000 GiB'};
+ assert.equal(planUnitPrices(dlerY,[dlerM,dlerY]).costPerGB,192/2000);
 });

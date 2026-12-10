@@ -235,7 +235,7 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
    }
    const f=facts(row.coreInfo),summaryObj={...customerSummary(row.coreInfo,f),display:buildConciseDisplay(row.coreInfo,customerSummary(row.coreInfo,f))},result={...f,...identity,summary:summaryObj,fields:{...fields.get(row.id),referral:referralField(link)},sourceCount:counts.get(row.id)||0};
    if(detail&&f.pricing?.plans)result.pricing={...f.pricing,plans:f.pricing.plans.map((plan,index)=>{
-    const unitPrices=planUnitPrices(row.coreInfo.pricing?.plans?.[index]);
+    const unitPrices=planUnitPrices(row.coreInfo.pricing?.plans?.[index],row.coreInfo.pricing?.plans);
     return unitPrices?{...plan,unitPrices}:plan;
    })};
    if(detail)result.sources=db.prepare('SELECT s.id,s.url,s.title,s.observed_at,s.published_at,s.kind,s.sha256,s.resolved FROM catalog_record_sources r JOIN catalog_sources s ON s.id=r.source_id WHERE r.record_id=? ORDER BY s.observed_at DESC,s.id').all(row.id).map(s=>({id:s.id,url:publicUrl(s.url),title:s.title,observedAt:s.observed_at,publishedAt:s.published_at,kind:s.kind,sha256:s.sha256,status:s.resolved?'retained_source_metadata':'unresolved_reference'}));
