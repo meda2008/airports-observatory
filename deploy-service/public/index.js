@@ -1364,7 +1364,7 @@ function route() {
     detailBackRoute = airportList ? '#catalog' : '#compare';
     const wasInDetail = Boolean(detailView);
     detailView = null;
-    document.title = '航向 · 机场套餐目录与比价';
+    document.title = '航向 · 2026 机场推荐与套餐价格透明比价评测（支持全币种折算）';
     if (wasInDetail) {
       const target = detailReturn?.route === detailBackRoute ? detailReturn.target : null;
       const heading = airportList ? $('#catalog-title') : $('#plan-list-title');

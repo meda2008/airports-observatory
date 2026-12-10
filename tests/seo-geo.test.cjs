@@ -202,11 +202,17 @@ test('renderAirportPage shows primary billing period in 4-column table and folds
   assert.ok(html.includes('<link rel="canonical" href="https://vpn.vigorai.top/airports/A066">'));
 });
 
-test('public index.html includes canonical, og:url, and WebSite JSON-LD url', () => {
+test('public index.html includes canonical, og:url, WebSite JSON-LD, single h1, and descriptive title', () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'deploy-service', 'public', 'index.html'), 'utf8');
+  const indexJs = fs.readFileSync(path.join(__dirname, '..', 'deploy-service', 'public', 'index.js'), 'utf8');
   assert.ok(indexHtml.includes('<link rel="canonical" href="https://vpn.vigorai.top/">'));
   assert.ok(indexHtml.includes('<meta property="og:url" content="https://vpn.vigorai.top/">'));
   assert.ok(indexHtml.includes('"@type":"WebSite","name":"航向 · 机场套餐目录与比价","url":"https://vpn.vigorai.top/"'));
+  const h1Matches = indexHtml.match(/<h1[\s>]/gi) || [];
+  assert.equal(h1Matches.length, 1, 'Homepage index.html must have exactly one <h1> tag');
+  const titleMatch = indexHtml.match(/<title>([^<]+)<\/title>/i);
+  assert.ok(titleMatch && titleMatch[1].trim().length >= 20, 'Homepage <title> must be at least 20 characters');
+  assert.ok(!indexJs.includes("document.title = '航向 · 机场套餐目录与比价'"), 'index.js must not overwrite <title> with a short title');
 });
 
 test('social links (X and YouTube) appear in index.html, JSON-LD sameAs, and SSR pages', () => {
