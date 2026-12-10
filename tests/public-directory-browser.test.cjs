@@ -179,7 +179,7 @@ test('320px header stays inside the viewport, including the enabled comparison b
     const data = await layout();
     assert.equal(data.pageWidth, data.viewport);
     assert.equal(data.navFits, true);
-    assert.equal(data.controls.length, 6);
+    assert.equal(data.controls.length, 7);
     assert.ok(data.controls.every(r => r.left >= 0 && r.right <= data.viewport && r.width >= 24 && r.height >= 24), JSON.stringify(data.controls));
   }
 });
