@@ -5,13 +5,42 @@ const crypto = require('node:crypto');
 
 const GUEST_RECIPE = 'v2board_guest_plan_readonly';
 const ACCOUNT_RECIPE = 'v2board_native_account_readonly';
+const MAX_CAPTURES = 8;
+const RETRYABLE_GET_HTTP = new Set([429, 502, 503, 504]);
+const CHALLENGE_HTML_RE = /just a moment|verify you are human|turnstile|cf-browser-verification|captcha/i;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+
+function hasUsefulConfigMeta(gd) {
+  if (!gd || typeof gd !== 'object' || Array.isArray(gd)) return false;
+  return Boolean(
+    (typeof gd.app_name === 'string' && gd.app_name.trim())
+    || (typeof gd.app_description === 'string' && gd.app_description.trim())
+    || (typeof gd.tos_url === 'string' && gd.tos_url.trim())
+    || (typeof gd.currency === 'string' && gd.currency.trim())
+    || (typeof gd.currency_symbol === 'string' && gd.currency_symbol.trim())
+    || Number(gd.try_out_plan_id) > 0
+  );
+}
+
+function isSameOriginHttps(rawUrl, origin) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const u = new URL(rawUrl.trim(), origin);
+    return u.protocol === 'https:' && u.origin === origin && !/[?&](?:token|auth|key|password)=/i.test(u.search);
+  } catch {
+    return false;
+  }
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
+}
 
 function configured(config) {
   return [GUEST_RECIPE, ACCOUNT_RECIPE].includes(config?.readOnlyRecipe) && typeof config?.entryUrl === 'string' && config.entryUrl.startsWith('https://');
 }
 
-async function collectNative({ config, credential, sessionDir, beforePage = async () => {}, jobBudgetMs = 60000, clock = Date.now, transport = fetch, emailProvider } = {}) {
+async function collectNative({ config, credential, sessionDir, beforePage = async () => {}, jobBudgetMs = 60000, clock = Date.now, transport = fetch, emailProvider, sleepImpl = sleep } = {}) {
   const origin = new URL(config.entryUrl).origin;
   const siteId = config.recordId;
   const captures = [];
@@ -28,22 +57,48 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
 
   if (!configured(config)) return block('v2board_generic_scope_rejected', 'V2Board 通用采集配置不匹配');
 
-  async function call(url, method = 'GET', { headers = {}, bodyObj = null } = {}) {
-    await beforePage();
-    const left = jobBudgetMs - (clock() - started);
-    if (left < 1000) throw Error('v2board_generic_budget_exhausted');
-    const reqHeaders = { Accept: 'application/json', ...headers };
-    const opts = { method, headers: reqHeaders, redirect: 'error', signal: AbortSignal.timeout(Math.min(12000, left)) };
-    if (bodyObj) {
-      reqHeaders['content-type'] = 'application/json';
-      opts.body = JSON.stringify(bodyObj);
+  async function call(url, method = 'GET', { headers = {}, bodyObj = null, accept = 'application/json' } = {}) {
+    const maxAttempts = method === 'GET' ? 2 : 1;
+    let lastErr = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      await beforePage();
+      const left = jobBudgetMs - (clock() - started);
+      if (left < 1000) throw Error('v2board_generic_budget_exhausted');
+      const reqHeaders = { Accept: accept, ...headers };
+      const opts = { method, headers: reqHeaders, redirect: 'error', signal: AbortSignal.timeout(Math.min(12000, left)) };
+      if (bodyObj) {
+        reqHeaders['content-type'] = 'application/json';
+        opts.body = JSON.stringify(bodyObj);
+      }
+      try {
+        const r = await transport(url, opts);
+        const body = await r.text();
+        const observedAt = new Date(clock()).toISOString();
+        let value = null;
+        try { value = JSON.parse(body); } catch {}
+        if (!value && [403, 503].includes(r.status) && CHALLENGE_HTML_RE.test(body.slice(0, 4000))) {
+          throw Error('v2board_generic_interactive_verification_required');
+        }
+        if (method === 'GET' && RETRYABLE_GET_HTTP.has(r.status) && attempt + 1 < maxAttempts) {
+          const retryAfter = Number(r.headers?.get?.('retry-after'));
+          const delayMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(5000, retryAfter * 1000) : 800;
+          if (jobBudgetMs - (clock() - started) > delayMs + 1500) {
+            await sleepImpl(delayMs);
+            continue;
+          }
+        }
+        return { url, status: r.status, body, value, observedAt };
+      } catch (err) {
+        if (/^v2board_/.test(err?.message || '')) throw err;
+        lastErr = err;
+        if (method === 'GET' && attempt + 1 < maxAttempts && jobBudgetMs - (clock() - started) > 2500) {
+          await sleepImpl(800);
+          continue;
+        }
+        throw err;
+      }
     }
-    const r = await transport(url, opts);
-    const body = await r.text();
-    const observedAt = new Date(clock()).toISOString();
-    let value = null;
-    try { value = JSON.parse(body); } catch {}
-    return { url, status: r.status, body, value, observedAt };
+    throw lastErr || Error('v2board_generic_transport_failed');
   }
 
   try {
@@ -60,6 +115,20 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
         kind: 'operator_visible_page',
         metadata: { representation: 'v2board_generic_native_plan_json', portalOrigin: origin, authenticationObserved: false }
       });
+      if (captures.length < MAX_CAPTURES && jobBudgetMs - (clock() - started) > 3000) {
+        try {
+          const cfg = await call(origin + '/api/v1/guest/comm/config');
+          if (cfg.status === 200 && hasUsefulConfigMeta(cfg.value?.data)) {
+            captures.push({
+              url: cfg.url,
+              body: cfg.body,
+              observedAt: cfg.observedAt,
+              kind: 'operator_visible_page',
+              metadata: { representation: 'v2board_generic_native_guest_config_json', portalOrigin: origin, authenticationObserved: false }
+            });
+          }
+        } catch {}
+      }
       return {
         captures,
         checkpoint: null,
@@ -167,6 +236,16 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
       metadata: { representation: 'v2board_generic_native_plan_json', portalOrigin: origin, authenticationObserved: true }
     });
 
+    if (captures.length < MAX_CAPTURES && hasUsefulConfigMeta(gd) && safe(g)) {
+      captures.push({
+        url: g.url,
+        body: g.body,
+        observedAt: g.observedAt,
+        kind: 'operator_visible_page',
+        metadata: { representation: 'v2board_generic_native_guest_config_json', portalOrigin: origin, authenticationObserved: false }
+      });
+    }
+
     if (config.fields?.includes('referral')) {
       try {
         let inv = await call(origin + '/api/v1/user/invite/fetch', 'GET', { headers: { Authorization: state.auth } });
@@ -187,6 +266,56 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
             observedAt: inv.observedAt,
             kind: 'authorized_account_page',
             metadata: { representation: 'original_native_invite_http_json', authenticationObserved: true }
+          });
+        }
+      } catch {}
+    }
+
+    // Best-effort read-only supplementary captures (zero order creation, zero payment execution)
+    const supplementaryEndpoints = [
+      {
+        path: '/api/v1/user/order/getPaymentMethod',
+        representation: 'v2board_generic_native_payment_methods_json',
+        hasData: v => Array.isArray(v?.data) && v.data.length > 0
+      },
+      {
+        path: '/api/v1/user/knowledge/fetch?language=zh-CN',
+        representation: 'v2board_generic_native_knowledge_json',
+        hasData: v => Boolean(v?.data && (Array.isArray(v.data) ? v.data.length > 0 : Object.keys(v.data).length > 0))
+      },
+      {
+        path: '/api/v1/user/notice/fetch',
+        representation: 'v2board_generic_native_notices_json',
+        hasData: v => Array.isArray(v?.data) && v.data.length > 0
+      }
+    ];
+    for (const ep of supplementaryEndpoints) {
+      if (captures.length >= MAX_CAPTURES || jobBudgetMs - (clock() - started) <= 3000) break;
+      try {
+        const resp = await call(origin + ep.path, 'GET', { headers: { Authorization: state.auth } });
+        if (resp.status === 200 && ep.hasData(resp.value) && safe(resp)) {
+          captures.push({
+            url: resp.url,
+            body: resp.body.slice(0, 200000),
+            observedAt: resp.observedAt,
+            kind: 'authorized_account_page',
+            metadata: { representation: ep.representation, portalOrigin: origin, authenticationObserved: true }
+          });
+        }
+      } catch {}
+    }
+
+    if (captures.length < MAX_CAPTURES && jobBudgetMs - (clock() - started) > 3000 && isSameOriginHttps(gd.tos_url, origin)) {
+      try {
+        const tosUrl = new URL(gd.tos_url.trim(), origin).href;
+        const tos = await call(tosUrl, 'GET', { accept: 'text/html,application/xhtml+xml,text/plain' });
+        if (tos.status === 200 && tos.body.trim().length >= 40 && safe(tos)) {
+          captures.push({
+            url: tos.url,
+            body: tos.body.slice(0, 120000),
+            observedAt: tos.observedAt,
+            kind: 'operator_visible_page',
+            metadata: { representation: 'v2board_generic_native_tos_html', portalOrigin: origin, authenticationObserved: false }
           });
         }
       } catch {}

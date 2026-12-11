@@ -210,3 +210,165 @@ test('A003 custom ImmTelecomSiteCollector extends WhmcsSiteCollector and parses 
     ['Standard Extended (Team Access)', 177.45, 'CNY', '月付']
   ]);
 });
+
+test('BaseSiteCollector fast-stops on human verification challenge without probing fallbacks/APIs/browser and triggers host cooldown', async () => {
+  const requestedUrls = [];
+  let browserLaunched = false;
+  const fetchImpl = async (url) => {
+    requestedUrls.push(url);
+    return {
+      status: 403,
+      url,
+      headers: new Map(),
+      text: async () => '<html><title>Just a moment...</title><body>Verify you are human Cloudflare Turnstile</body></html>'
+    };
+  };
+  const fakeBrowser = {
+    newContext: async () => {
+      browserLaunched = true;
+      throw new Error('browser should not be launched after challenge');
+    }
+  };
+  let now = 100000;
+  const limiter = new HostRateLimiter({minIntervalMs: 100, clock: () => now, sleepImpl: noopSleep});
+  const collector = createSiteCollector(
+    {
+      recordId: 'A907',
+      name: 'BlockedV2',
+      entryUrl: 'https://blocked.example.org/',
+      fallbackUrls: ['https://blocked.example.org/pricing'],
+      allowedHosts: ['blocked.example.org'],
+      adapter: 'v2board'
+    },
+    {fetchImpl, browser: fakeBrowser, rateLimiter: limiter, clock: () => now, sleepImpl: noopSleep}
+  );
+  const res = await collector.collect({missingFields: ['pricing', 'payment', 'refund']});
+  assert.equal(res.status, 'blocked');
+  assert.equal(res.classification, 'needs_human_verification');
+  assert.equal(res.checkpoint.automaticBypassAttempted, false);
+  assert.equal(browserLaunched, false);
+  assert.deepEqual(requestedUrls, ['https://blocked.example.org/']);
+  assert.equal(limiter.isCoolingDown('blocked.example.org'), true);
+});
+
+test('V2Board guest API propagates currency from comm/config into structured pricing, trial and skips unnecessary browser launch', async () => {
+  let browserLaunched = false;
+  const fetchImpl = async (url) => {
+    if (url === 'https://v2api.example.org/') {
+      return {status: 200, url, headers: new Map(), text: async () => '<html><body><div id="app"></div><script>window.settings={}</script></body></html>'};
+    }
+    if (url === 'https://v2api.example.org/api/v1/guest/comm/config') {
+      return {
+        status: 200,
+        url,
+        headers: new Map(),
+        text: async () => JSON.stringify({
+          data: {
+            app_name: 'FastV2',
+            currency: 'CNY',
+            currency_symbol: '¥',
+            try_out_plan_id: 2,
+            try_out_hour: 24
+          }
+        })
+      };
+    }
+    if (url === 'https://v2api.example.org/api/v1/guest/plan/fetch') {
+      return {
+        status: 200,
+        url,
+        headers: new Map(),
+        text: async () => JSON.stringify({
+          data: [{
+            name: '高级套餐',
+            transfer_enable: 300,
+            month_price: 2500,
+            two_year_price: 48000,
+            speed_limit: 500,
+            device_limit: 5,
+            content: '支持 Clash Verge 与 Hysteria2'
+          }]
+        })
+      };
+    }
+    return {status: 404, url, headers: new Map(), text: async () => 'not found'};
+  };
+  const fakeBrowser = {
+    newContext: async () => {
+      browserLaunched = true;
+      throw new Error('browser should be skipped when guest API satisfies all fields');
+    }
+  };
+  const collector = createSiteCollector(
+    {recordId: 'A908', name: 'FastV2', entryUrl: 'https://v2api.example.org/', allowedHosts: ['v2api.example.org'], adapter: 'v2board'},
+    {fetchImpl, browser: fakeBrowser, rateLimiter: new HostRateLimiter({minIntervalMs: 1, sleepImpl: noopSleep}), sleepImpl: noopSleep}
+  );
+  const res = await collector.collect({missingFields: ['pricing', 'trial', 'compatibility']});
+  assert.equal(res.status, 'observed');
+  assert.equal(browserLaunched, false);
+  assert.deepEqual(res.matchedFields.sort(), ['compatibility', 'pricing', 'trial']);
+  const priceHint = res.hints.find((h) => h.field === 'pricing');
+  assert.equal(priceHint.amount, 25);
+  assert.equal(priceHint.currency, 'CNY');
+});
+
+test('BaseSiteCollector renderWithBrowser aborts heavy image/media/font assets and sets zh-CN locale', async () => {
+  let capturedRouteHandler = null;
+  let capturedContextOpts = null;
+  const fakeBrowser = {
+    newContext: async (opts) => {
+      capturedContextOpts = opts;
+      return {
+        routeWebSocket: async () => {},
+        route: async (_pattern, handler) => { capturedRouteHandler = handler; },
+        newPage: async () => ({
+          goto: async () => {},
+          waitForLoadState: async () => {},
+          evaluate: async () => ({
+            url: 'https://asset.example.org/',
+            title: 'AssetTest',
+            text: '支持支付宝付款，支持 Clash 客户端，严格无日志保护。'.repeat(4),
+            links: [],
+            passwordForm: false
+          })
+        }),
+        close: async () => {}
+      };
+    }
+  };
+  const collector = createSiteCollector(
+    {recordId: 'A909', name: 'AssetTest', entryUrl: 'https://asset.example.org/', allowedHosts: ['asset.example.org'], adapter: 'generic', renderMode: 'browser'},
+    {
+      fetchImpl: async (url) => ({status: 200, url, headers: new Map(), text: async () => '<html><body><div id="root"></div></body></html>'}),
+      browser: fakeBrowser,
+      rateLimiter: new HostRateLimiter({minIntervalMs: 1, sleepImpl: noopSleep}),
+      sleepImpl: noopSleep
+    }
+  );
+  collector.getGuestApiPaths = () => [];
+  await collector.collect({missingFields: ['payment']});
+  assert.equal(capturedContextOpts.locale, 'zh-CN');
+  assert.equal(typeof capturedRouteHandler, 'function');
+
+  const actions = [];
+  for (const rType of ['image', 'media', 'font', 'document', 'xhr']) {
+    capturedRouteHandler({
+      request: () => ({
+        method: () => 'GET',
+        resourceType: () => rType,
+        isNavigationRequest: () => rType === 'document',
+        frame: () => ({parentFrame: () => null}),
+        url: () => 'https://asset.example.org/'
+      }),
+      abort: () => actions.push([rType, 'abort']),
+      continue: () => actions.push([rType, 'continue'])
+    });
+  }
+  assert.deepEqual(actions, [
+    ['image', 'abort'],
+    ['media', 'abort'],
+    ['font', 'abort'],
+    ['document', 'continue'],
+    ['xhr', 'continue']
+  ]);
+});

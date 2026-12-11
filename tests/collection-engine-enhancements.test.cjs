@@ -75,3 +75,31 @@ test('audit-catalog-gaps audits database coverage and probes public HTML safely 
   assert.equal(limited.classification, 'rate_limited');
   assert.equal(limited.hints.length, 0);
 });
+
+test('collection-engine extract covers trial, extended compatibility/protocols, operating history, refund, payment and day/card billing periods', () => {
+  assert.ok(E.FIELDS.includes('trial'));
+  const s = {
+    capturedAt: '2026-12-10T00:00:00Z',
+    text: [
+      '新用户可领免费试用体验套餐 24 小时',
+      '支持 Clash Verge、Mihomo、Hysteria2 与 OpenWrt 路由器',
+      '始于 2021 年稳定运行至今 © 2021',
+      '虚拟商品一经售出不予退款，不提供 money-back',
+      '支持云闪付、USDT BEP20 与易支付通道'
+    ].join('\n'),
+    blocks: [
+      {text: '入门月卡 ¥15.00 30天'},
+      {text: '进阶年卡 168 CNY'}
+    ]
+  };
+  const out = E.extract(s, 'TEST-EXT');
+  assert.ok(out.some((x) => x.field === 'trial' && /免费试用/.test(x.quote)));
+  assert.ok(out.some((x) => x.field === 'compatibility' && /Hysteria2/.test(x.quote)));
+  assert.ok(out.some((x) => x.field === 'operatingHistory' && /2021/.test(x.quote)));
+  assert.ok(out.some((x) => x.field === 'refund' && /不予退款/.test(x.quote)));
+  assert.ok(out.some((x) => x.field === 'payment' && /BEP20/.test(x.quote)));
+  const pricing = out.filter((x) => x.field === 'pricing');
+  assert.equal(pricing.length, 2);
+  assert.equal(pricing[0].billingPeriod, '月卡');
+  assert.equal(pricing[1].billingPeriod, '年卡');
+});
