@@ -174,9 +174,6 @@ function appendLink(container, item) {
   if (entry.tagName === 'A') entry.className = 'button';
   box.append(entry);
   container.append(box);
-  if (link.type === 'verified_user_referral') {
-    container.append(el('small', '推荐链接', 'affiliate-note'));
-  }
 }
 
 function metric(label, value) {
