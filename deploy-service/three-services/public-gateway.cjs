@@ -23,6 +23,12 @@ const PUBLIC_PAGE_ROUTES = new Set([
   '/llms.txt',
   '/methodology',
   '/methodology/',
+  '/privacy',
+  '/privacy/',
+  '/terms',
+  '/terms/',
+  '/contact',
+  '/contact/',
   '/guides',
   '/guides/'
 ]);
@@ -51,7 +57,12 @@ function parsePublicWebHosts(rawHosts) {
 }
 
 function isPublicPageRoute(route) {
-  return PUBLIC_PAGE_ROUTES.has(route) || /^\/(?:airports|go)\/A\d{3}$/.test(route) || /^\/guides\/[a-z0-9-]+$/.test(route);
+  return (
+    PUBLIC_PAGE_ROUTES.has(route) ||
+    /^\/(?:airports|go)\/A\d{3}$/.test(route) ||
+    /^\/guides\/[a-z0-9-]+$/.test(route) ||
+    /^\/[a-f0-9]{32}\.txt$/i.test(route)
+  );
 }
 
 function isPublicApiRoute(route) {

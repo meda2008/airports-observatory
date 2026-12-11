@@ -329,6 +329,21 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     res.end(req.method==='HEAD'?undefined:html);
     return;
    }
+   if(route==='/privacy'||route==='/privacy/'||route==='/terms'||route==='/terms/'||route==='/contact'||route==='/contact/'){
+    const seo=require('./seo-geo.cjs'),base=serviceProvider();
+    const pageKey=route.replace(/^\/|\/$/g,'');
+    const html=seo.renderCompliancePage({page:pageKey,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.end(req.method==='HEAD'?undefined:html);
+    return;
+   }
+   if(/^\/[a-f0-9]{32}\.txt$/i.test(route)){
+    const seo=require('./seo-geo.cjs'),key=seo.resolveIndexNowKey();
+    if(!key||route.slice(1,-4).toLowerCase()!==key.toLowerCase())return send(res,404,{error:'not_found'});
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.end(req.method==='HEAD'?undefined:`${key}\n`);
+    return;
+   }
    if(/^\/airports\/A\d{3}$/.test(route)){
     const seo=require('./seo-geo.cjs'),id=route.slice('/airports/'.length);
     const base=serviceProvider();

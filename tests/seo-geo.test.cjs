@@ -344,3 +344,27 @@ test('4-step GEO upgrades: answer bricks, 7 FAQs, horizontal similar links, 5 in
   assert.ok(llms.includes('https://vpn.vigorai.top/methodology'));
   assert.ok(llms.includes('https://vpn.vigorai.top/guides/iepl-vs-transit'));
 });
+
+
+test('IndexNow key routing and AdSense compliance pages (/privacy, /terms, /contact)', () => {
+  const {isPublicPageRoute} = require('../deploy-service/three-services/public-gateway.cjs');
+  const key = seoGeo.resolveIndexNowKey();
+  assert.match(key, /^[a-f0-9]{32}$/);
+  assert.equal(isPublicPageRoute(`/${key}.txt`), true);
+  assert.equal(isPublicPageRoute('/privacy'), true);
+  assert.equal(isPublicPageRoute('/terms'), true);
+  assert.equal(isPublicPageRoute('/contact'), true);
+
+  for (const page of ['privacy', 'terms', 'contact']) {
+    const html = seoGeo.renderCompliancePage({page, origin: 'https://vpn.vigorai.top', evidenceAsOf: '2026-12-11'});
+    assert.ok(html && html.includes(`href="https://vpn.vigorai.top/${page}"`), `Missing canonical for ${page}`);
+    assert.ok(html.includes('"@type":"BreadcrumbList"'));
+  }
+  const privacyHtml = seoGeo.renderCompliancePage({page: 'privacy', origin: 'https://vpn.vigorai.top', evidenceAsOf: '2026-12-11'});
+  assert.ok(privacyHtml.includes('Google AdSense') && privacyHtml.includes('adssettings.google.com'));
+
+  const sitemap = seoGeo.renderSitemapXml({origin: 'https://vpn.vigorai.top', items: [], lastmod: '2026-12-11'});
+  assert.ok(sitemap.includes('<loc>https://vpn.vigorai.top/privacy</loc>'));
+  assert.ok(sitemap.includes('<loc>https://vpn.vigorai.top/terms</loc>'));
+  assert.ok(sitemap.includes('<loc>https://vpn.vigorai.top/contact</loc>'));
+});

@@ -70,6 +70,13 @@ const SOCIAL_LINKS = [
   {name: 'TikTok', handle: '@meda.williams', url: 'https://www.tiktok.com/@meda.williams'}
 ];
 
+const DEFAULT_INDEXNOW_KEY = 'f4c8a9e2b7d14036a5e8c2f91b6d4a73';
+
+function resolveIndexNowKey(raw = process.env.INDEXNOW_KEY) {
+  const val = String(raw || '').trim();
+  return /^[a-f0-9]{32}$/i.test(val) ? val.toLowerCase() : DEFAULT_INDEXNOW_KEY;
+}
+
 function normalizeAdSenseClient(raw = process.env.GOOGLE_ADSENSE_CLIENT) {
   const val = String(raw || '').trim();
   return /^ca-pub-\d{10,20}$/.test(val) ? val : '';
@@ -165,7 +172,7 @@ ${adsenseBlock ? `${adsenseBlock}
       <div class="footer-brand">
         <span class="brand-title">航向</span>
         <p>价格与条款以各站点实际结算页为准；部分入口含已披露的用户推荐链接。</p>
-        <p><a href="/guides">全部选购专题</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/multi-device">多设备</a> · <a href="/guides/refund">退款政策</a> · <a href="/methodology">数据口径与方法论</a></p>
+        <p><a href="/guides">全部选购专题</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/multi-device">多设备</a> · <a href="/guides/refund">退款政策</a> · <a href="/methodology">数据口径</a> · <a href="/privacy">隐私政策</a> · <a href="/terms">免责声明</a> · <a href="/contact">联系我们</a></p>
       </div>
       ${renderSocialLinksHtml()}
     </div>
@@ -1515,6 +1522,128 @@ ${renderGuideLinksNav(def.slug)}`;
   return renderLayout({title: `${datedTitle} · 航向`, description: def.description, canonicalUrl, jsonLd: [itemListLd, guideFaqLd, guideBreadcrumbLd], bodyHtml});
 }
 
+function renderCompliancePage({page, origin, evidenceAsOf}) {
+  const asOf = String(evidenceAsOf || new Date().toISOString()).slice(0, 10);
+  const defs = {
+    privacy: {
+      slug: 'privacy',
+      title: '隐私政策与 Cookie 声明 · 航向',
+      heading: '隐私政策与 Cookie 声明',
+      description: '说明航向（vpn.vigorai.top）如何处理访问日志、本地偏好设置、Google AdSense 第三方广告 Cookie 与外部跳转链接。',
+      bricks: [
+        {
+          q: '航向会收集您的个人注册信息或付款信息吗？',
+          lead: '不会。航向是免注册的公开比价与信息目录网站，不要求用户创建账号，也不直接处理任何套餐下单或付款流程。',
+          params: [
+            '本地存储：仅在您的浏览器 localStorage 保存明暗主题偏好，不上传至服务器。',
+            '外链点击计数：点击 /go/ 跳转链接时仅记录匿名聚合点击次数，不关联个人身份或第三方账户。',
+            '投稿表单：如您主动提交新站点收录申请，仅保存您填写的站点名称、公开 HTTPS 网址与补充说明。'
+          ]
+        },
+        {
+          q: '本站如何使用 Google AdSense 广告与第三方 Cookie？',
+          lead: '本站使用 Google AdSense 展示广告。Google 及其广告合作伙伴可能使用 Cookie 根据您此前访问本站或其他网站的记录向您展示相关广告。',
+          params: [
+            '管理或退出个性化广告：您可随时访问 Google 广告设置（https://adssettings.google.com/）关闭个性化广告。',
+            '第三方广告退出工具：亦可访问 https://www.aboutads.info/choices/ 管理第三方供应商的 Cookie 偏好。',
+            'Google 隐私政策详情请参阅：https://policies.google.com/technologies/ads'
+          ]
+        },
+        {
+          q: '点击跳转到第三方服务商网站后的隐私归属？',
+          lead: '当您通过本站链接访问第三方服务商官网时，您的浏览、注册与付款行为将受该第三方网站的隐私政策约束，本站无法获取您在第三方站点的账户数据。',
+          params: [
+            '安全建议：访问第三方网站前请核对 HTTPS 域名与服务条款。',
+            '政策更新日期：本隐私政策最后更新于 ' + asOf + '，如有变更将在本页公布。'
+          ]
+        }
+      ]
+    },
+    terms: {
+      slug: 'terms',
+      title: '免责声明与使用条款 · 航向',
+      heading: '免责声明与使用条款',
+      description: '说明航向（vpn.vigorai.top）的中立信息目录定位、公开标价时效边界、合规使用提示与用户推荐链接披露条款。',
+      bricks: [
+        {
+          q: '航向是否提供、销售或运营任何网络代理服务？',
+          lead: '不提供。航向（Airports Observatory）仅作为独立第三方信息目录与技术参数整理平台，不自营、不代售、不提供任何网络代理节点或订阅服务。',
+          params: [
+            '合规提示：本站收录信息仅供跨境开发、学术研究、外贸办公等合法合规网络需求参考，使用者须严格遵守所在国家与地区的法律法规。',
+            '非购买建议：页面展示的标价、流量与条款摘要不构成投资或消费担保，购买决策请以服务商实时官网条款为准。'
+          ]
+        },
+        {
+          q: '页面标价、退款条款与官网存在差异如何处理？',
+          lead: '本站通过定期核验公开页面记录标价与条款并标注更新日期，但第三方服务商可能随时调价、下架套餐或修改条款，实际结算均以对方官网为准。',
+          params: [
+            '汇率口径：跨币种排序采用静态参考汇率折算为人民币，不代表实时银行结算汇率。',
+            '纠错机制：如发现过时报价、失效域名或条款变更，欢迎通过 /contact 联系我们核实更正。'
+          ]
+        },
+        {
+          q: '推荐使用链接（Affiliate / Referral）披露声明',
+          lead: '部分“推荐直达”按钮包含维护者本人的用户推荐链接并标注 rel="sponsored"，通过该链接注册或消费可能为维护者带来返佣，但不增加您的任何费用，也不影响排名。',
+          params: [
+            '独立排序：所有比价排序严格由价格、流量或客观条件算法生成，不接受付费置顶或删改客观记录。',
+            '条款生效日期：最后更新于 ' + asOf + '。'
+          ]
+        }
+      ]
+    },
+    contact: {
+      slug: 'contact',
+      title: '关于我们与联系方式 · 航向',
+      heading: '关于我们与联系方式',
+      description: '了解航向（Airports Observatory）的独立维护理念，获取数据纠错、下架申诉与商务/合规联系渠道。',
+      bricks: [
+        {
+          q: '航向是谁？为什么做这个公开透明比价目录？',
+          lead: '航向（Airports Observatory）是由独立开发者维护的网络服务公开标价与条款目录，旨在用可核验的统一口径替代不透明的软文榜单。',
+          params: [
+            '透明口径：完整采集、汇率折算与审核原则请查看 /methodology。',
+            '持续更新：所有目录条目均保留最近核验日期，未知项明确保留不臆测。'
+          ]
+        },
+        {
+          q: '如何联系我们进行数据纠错、权利申诉或合作咨询？',
+          lead: '如您发现页面价格过时、链接失效，或作为站点运营方需要申请信息更正或移除，可通过以下公开社交渠道或首页收录表单与我们联系。',
+          params: [
+            'X（Twitter）：https://x.com/willi29230',
+            'YouTube：https://www.youtube.com/@vigor-gpt',
+            'TikTok：https://www.tiktok.com/@meda.williams',
+            '响应时效：收到有效的公开页面更正依据后，我们通常在 1–3 个工作日内核验并更新。'
+          ]
+        }
+      ]
+    }
+  };
+  const def = defs[page];
+  if (!def) return null;
+  const canonicalUrl = `${origin}/${def.slug}`;
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {'@type': 'ListItem', position: 1, name: '首页', item: `${origin}/`},
+      {'@type': 'ListItem', position: 2, name: def.heading, item: canonicalUrl}
+    ]
+  };
+  const bodyHtml = `
+    <div class="detail-nav">
+      <a class="back-link" href="/#compare">← 返回首页比价</a>
+      <a class="back-link" href="/methodology">数据口径与方法论 →</a>
+    </div>
+    <section class="detail-top">
+      <div class="detail-badges"><span class="record-scope-tag">站点声明与合规信息 · 更新于 ${escapeHtml(asOf)}</span></div>
+      <h1>${escapeHtml(def.heading)}</h1>
+      <p>${escapeHtml(def.description)}</p>
+    </section>
+${renderAnswerBricksHtml(def.bricks, def.heading)}
+${renderGuideLinksNav()}`;
+  return renderLayout({title: def.title, description: def.description, canonicalUrl, jsonLd: [breadcrumbLd], bodyHtml});
+}
+
 function renderRobotsTxt({origin}) {
   return [
     'User-agent: *',
@@ -1523,6 +1652,9 @@ function renderRobotsTxt({origin}) {
     'Allow: /guides',
     'Allow: /guides/',
     'Allow: /methodology',
+    'Allow: /privacy',
+    'Allow: /terms',
+    'Allow: /contact',
     'Allow: /llms.txt',
     'Disallow: /console',
     'Disallow: /api/',
@@ -1541,6 +1673,9 @@ function renderSitemapXml({origin, items = [], lastmod}) {
     {loc: `${origin}/`, changefreq: 'daily', priority: '1.0'},
     {loc: `${origin}/guides`, changefreq: 'daily', priority: '0.95'},
     {loc: `${origin}/methodology`, changefreq: 'weekly', priority: '0.85'},
+    {loc: `${origin}/privacy`, changefreq: 'monthly', priority: '0.5'},
+    {loc: `${origin}/terms`, changefreq: 'monthly', priority: '0.5'},
+    {loc: `${origin}/contact`, changefreq: 'monthly', priority: '0.5'},
     ...Object.keys(GUIDES).map((slug) => ({loc: `${origin}/guides/${slug}`, changefreq: 'daily', priority: '0.9'})),
     ...items
       .filter((r) => /^A\d{3}$/.test(r?.id || ''))
@@ -1587,11 +1722,14 @@ function renderLlmsTxt({origin, items = [], evidenceAsOf}) {
 
 module.exports = {
   GUIDES,
+  DEFAULT_INDEXNOW_KEY,
+  resolveIndexNowKey,
   requestOrigin,
   renderAirportPage,
   renderGuidesIndexPage,
   renderGuidePage,
   renderMethodologyPage,
+  renderCompliancePage,
   renderRobotsTxt,
   renderSitemapXml,
   renderLlmsTxt,
