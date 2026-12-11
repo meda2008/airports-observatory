@@ -368,3 +368,23 @@ test('IndexNow key routing and AdSense compliance pages (/privacy, /terms, /cont
   assert.ok(sitemap.includes('<loc>https://vpn.vigorai.top/terms</loc>'));
   assert.ok(sitemap.includes('<loc>https://vpn.vigorai.top/contact</loc>'));
 });
+
+
+test('shared /theme-toggle.js component is registered and mounted across homepage, console, and SSR pages', () => {
+  const gatewaySrc = fs.readFileSync(path.join(__dirname, '..', 'deploy-service', 'three-services', 'public-gateway.cjs'), 'utf8');
+  assert.ok(gatewaySrc.includes("'/theme-toggle.js'"));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'deploy-service', 'public', 'theme-toggle.js')));
+
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'deploy-service', 'public', 'index.html'), 'utf8');
+  const consoleHtml = fs.readFileSync(path.join(__dirname, '..', 'deploy-service', 'public', 'console.html'), 'utf8');
+  assert.ok(indexHtml.includes('<script src="/theme-toggle.js"></script>') && indexHtml.includes('id="theme-toggle"'));
+  assert.ok(consoleHtml.includes('<script src="/theme-toggle.js"></script>') && consoleHtml.includes('id="theme-toggle"'));
+
+  const guidesHtml = seoGeo.renderGuidesIndexPage({origin: 'https://vpn.vigorai.top', evidenceAsOf: '2026-12-11'});
+  const methodHtml = seoGeo.renderMethodologyPage({origin: 'https://vpn.vigorai.top', items: [], evidenceAsOf: '2026-12-11'});
+  const privacyHtml = seoGeo.renderCompliancePage({page: 'privacy', origin: 'https://vpn.vigorai.top', evidenceAsOf: '2026-12-11'});
+  for (const html of [guidesHtml, methodHtml, privacyHtml]) {
+    assert.ok(html.includes('<script src="/theme-toggle.js"></script>'));
+    assert.ok(html.includes('id="theme-toggle"'));
+  }
+});

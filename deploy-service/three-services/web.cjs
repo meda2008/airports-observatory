@@ -14,6 +14,7 @@ const assets = {
   '/': 'index.html',
   '/index.html': 'index.html',
   '/index.js': 'index.js',
+  '/theme-toggle.js': 'theme-toggle.js',
   '/plan-conditions.js': 'plan-conditions.js',
   '/index.css': 'index.css',
   '/console': 'console.html',
@@ -211,7 +212,7 @@ function createWebServer({
         res.end(req.method === 'HEAD' ? undefined : JSON.stringify(value));
       };
       if (route === '/health') return report(200, {status: 'ok', service: 'web'});
-      if (!['index.html', 'index.css', 'index.js', 'plan-conditions.js'].every(name => staticAssets.get(name))) {
+      if (!['index.html', 'index.css', 'index.js', 'theme-toggle.js', 'plan-conditions.js'].every(name => staticAssets.get(name))) {
         return report(503, {status: 'assets_unavailable'});
       }
       void fetch(new URL('/ready', target), {method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(4000)})

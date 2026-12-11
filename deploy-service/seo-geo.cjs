@@ -147,6 +147,7 @@ function renderLayout({title, description, canonicalUrl, ogType = 'website', jso
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <link rel="stylesheet" href="/index.css">
+  <script src="/theme-toggle.js"></script>
 ${adsenseHead ? `${adsenseHead}
 ` : ''}${ldTags}
 </head>
@@ -160,6 +161,7 @@ ${adsenseHead ? `${adsenseHead}
         <a href="/guides">选购专题</a>
         <a href="/guides/under-20-cny">20元内推荐</a>
         <a href="/methodology">数据口径</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换明暗主题" title="切换明暗主题">深色</button>
       </nav>
     </div>
   </header>

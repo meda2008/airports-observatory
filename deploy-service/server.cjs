@@ -434,7 +434,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const hasMore=rows.length>limit;
     return send(res,200,{page,limit,hasMore,items:rows.slice(0,limit).map(v=>({...pick(v,['id','siteId','revision','createdAt','reviewedAt']),before:publicFacts(pick(v.before,deltaKeys(v))),after:publicFacts(pick(v.after,deltaKeys(v)))})),limitation:'仅展示已复核事实；原始页面及私有采集信息不公开。'});
    }
-   const files={'/':'index.html','/index.html':'index.html','/index.js':'index.js','/plan-conditions.js':'plan-conditions.js','/index.css':'index.css','/console':'console.html','/console.html':'console.html','/console.js':'console.js','/console.css':'console.css'};
+   const files={'/':'index.html','/index.html':'index.html','/index.js':'index.js','/theme-toggle.js':'theme-toggle.js','/plan-conditions.js':'plan-conditions.js','/index.css':'index.css','/console':'console.html','/console.html':'console.html','/console.js':'console.js','/console.css':'console.css'};
    if(files[route]){
     let asset=staticCache.get(files[route]);
     if(!asset){

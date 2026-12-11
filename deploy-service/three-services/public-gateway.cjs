@@ -37,6 +37,7 @@ const PUBLIC_WEB_ASSET_ROUTES = new Set([
   '/',
   '/index.html',
   '/index.js',
+  '/theme-toggle.js',
   '/index.css',
   '/plan-conditions.js'
 ]);

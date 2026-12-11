@@ -887,22 +887,6 @@ window.addEventListener('pagehide', e => { if (e.persisted) clearSession('尚未
 window.addEventListener('pageshow', e => { if (e.persisted && !logoutPending) void establishSession(); });
 const initialSession = establishSession();
 
-(function initConsoleTheme() {
-  const docEl = document.documentElement;
-  const toggle = $('#theme-toggle');
-  if (!docEl || !toggle) return;
-  const apply = (mode) => {
-    docEl.dataset.theme = mode;
-    toggle.textContent = mode === 'dark' ? '浅色' : '深色';
-    toggle.setAttribute('aria-pressed', String(mode === 'dark'));
-  };
-  const prefersDark = Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
-  apply(prefersDark ? 'dark' : 'light');
-  toggle.addEventListener('click', () => {
-    apply(docEl.dataset.theme === 'dark' ? 'light' : 'dark');
-  });
-})();
-
 $('#collector-status-filter').addEventListener('change', renderCollectorList);
 $('#checkpoint-type-filter')?.addEventListener('change', () => renderCheckpoints(load.collection?.checkpoints || []));
 $('#overview-refresh').addEventListener('click', async () => {

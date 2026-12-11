@@ -1510,25 +1510,7 @@ if (typeof setInterval === 'function') {
   setInterval(pollSnapshotChange, 60000);
 }
 
-(function initThemeAndShortcuts() {
-  const docEl = document.documentElement;
-  const toggle = $('#theme-toggle');
-  if (docEl && toggle) {
-    const apply = (mode) => {
-      docEl.dataset.theme = mode;
-      toggle.textContent = mode === 'dark' ? '浅色' : '深色';
-      toggle.setAttribute('aria-pressed', String(mode === 'dark'));
-    };
-    let saved = '';
-    try { saved = globalThis.localStorage?.getItem('airports_theme') || ''; } catch {}
-    const prefersDark = Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
-    apply(saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light'));
-    toggle.addEventListener('click', () => {
-      const next = docEl.dataset.theme === 'dark' ? 'light' : 'dark';
-      apply(next);
-      try { globalThis.localStorage?.setItem('airports_theme', next); } catch {}
-    });
-  }
+(function initShortcuts() {
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('keydown', (event) => {
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
