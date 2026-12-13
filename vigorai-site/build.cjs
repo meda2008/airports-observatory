@@ -76,7 +76,7 @@ ${ldHtml}
         <a href="/"${currentNav === 'home' ? ' aria-current="page"' : ''}>首页</a>
 ${CATEGORIES.map((c) => `        <a href="/category/${c.slug}.html"${currentNav === c.slug ? ' aria-current="page"' : ''}>${esc(c.name)}</a>`).join('\n')}
         <a href="/about.html"${currentNav === 'about' ? ' aria-current="page"' : ''}>关于</a>
-        <a href="https://vpn.vigorai.top/" target="_blank" rel="noopener noreferrer">航向比价 ↗</a>
+        <a href="https://vpn.vigorai.top/" target="_blank" rel="noopener noreferrer">机场比价 ↗</a>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换明暗主题">深色</button>
       </nav>
     </div>
@@ -92,7 +92,7 @@ ${bodyHtml}
       </div>
       <div class="footer-right">
         <div class="footer-links">
-          <a href="https://vpn.vigorai.top/" target="_blank" rel="noopener noreferrer">航向比价目录 ↗</a>
+          <a href="https://vpn.vigorai.top/" target="_blank" rel="noopener noreferrer">机场比价 ↗</a>
           <a href="/about.html">关于我们</a>
           <a href="/contact.html">联系方式</a>
           <a href="/privacy.html">隐私政策</a>
