@@ -90,7 +90,7 @@ function createStore({filename,now=()=>Date.now()}={}){
  }catch(error){try{db.close();}catch{}throw error;}
  function setServiceHeartbeat(name,{status,details={}}={}){if(!name||!status)throw Error('Service name and status required');db.prepare('INSERT INTO service_heartbeats VALUES(?,?,?,?) ON CONFLICT(name) DO UPDATE SET status=excluded.status,details_json=excluded.details_json,updated_at=excluded.updated_at').run(name,status,json(details),iso(now()));}
  const getServiceHeartbeats=()=>db.prepare('SELECT * FROM service_heartbeats ORDER BY name').all().map(r=>({name:r.name,status:r.status,details:parse(r.details_json),updatedAt:r.updated_at}));
- const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}};
+ const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result;}catch(e){if(db.isTransaction){try{db.exec('ROLLBACK');}catch{}}throw e;}};
  const siteRow=r=>r&&({...parse(r.config),id:r.id,siteId:r.id,recordId:r.id,config:parse(r.config),document:parse(r.document),revision:r.revision,enabled:!!r.enabled,dueAt:iso(r.due_at),failures:r.failures,lastSuccessAt:r.last_success_at===null?null:iso(r.last_success_at)});
  const jobRow=r=>r&&({jobId:r.id,siteId:r.site_id,recordId:r.site_id,dueAt:iso(r.due_at),status:r.status,purpose:r.purpose||'collection',...(r.collection_scope==='public_references'?{collectionScope:r.collection_scope}:{}),profileRevision:r.profile_revision??null,cancelRequested:!!r.cancel_requested,token:r.token,worker:r.worker,leaseExpiresAt:r.lease_until===null?null:iso(r.lease_until),createdAt:iso(r.created_at),finishedAt:r.finished_at===null?null:iso(r.finished_at),error:r.error});
  const getSite=id=>siteRow(db.prepare('SELECT * FROM sites WHERE id=?').get(id));
@@ -174,7 +174,7 @@ function createStore({filename,now=()=>Date.now()}={}){
   });
  }
  function readReferrals(read){
-  db.exec('BEGIN');try{const result=read(referralSnapshot(db));db.exec('COMMIT');return result;}catch(error){db.exec('ROLLBACK');throw error;}
+  db.exec('BEGIN');try{const result=read(referralSnapshot(db));db.exec('COMMIT');return result;}catch(error){if(db.isTransaction){try{db.exec('ROLLBACK');}catch{}}throw error;}
  }
  const listReferrals=()=>readReferrals(({links})=>[...links.values()].sort((a,b)=>a.siteId.localeCompare(b.siteId)));
  function deleteReferral(siteId){
@@ -389,12 +389,12 @@ function createStore({filename,now=()=>Date.now()}={}){
  }
  function enqueueCandidateDiscovery({requestedBy='admin'}={}){
   return tx(()=>{
-   const now=Date.now();
-   db.prepare("UPDATE candidate_discovery_runs SET status='failed',finished_at=?,error='discovery_run_timed_out' WHERE status='running' AND started_at IS NOT NULL AND started_at<?").run(now,now-10*60*1000);
+   const ts=now();
+   db.prepare("UPDATE candidate_discovery_runs SET status='failed',finished_at=?,error='discovery_run_timed_out' WHERE status='running' AND started_at IS NOT NULL AND started_at<?").run(ts,ts-10*60*1000);
    const active=db.prepare("SELECT * FROM candidate_discovery_runs WHERE status IN ('queued','running') ORDER BY requested_at DESC LIMIT 1").get();
    if(active)return {alreadyActive:true,run:formatCandidateDiscoveryRun(active)};
    const id='canddisc_'+crypto.randomUUID();
-   db.prepare("INSERT INTO candidate_discovery_runs(id,status,requested_by,requested_at) VALUES(?,?,?,?)").run(id,'queued',String(requestedBy||'admin').slice(0,80),now);
+   db.prepare("INSERT INTO candidate_discovery_runs(id,status,requested_by,requested_at) VALUES(?,?,?,?)").run(id,'queued',String(requestedBy||'admin').slice(0,80),ts);
    return {alreadyActive:false,run:formatCandidateDiscoveryRun(db.prepare('SELECT * FROM candidate_discovery_runs WHERE id=?').get(id))};
   });
  }
@@ -403,13 +403,13 @@ function createStore({filename,now=()=>Date.now()}={}){
  }
  function claimCandidateDiscovery(){
   return tx(()=>{
-   const now=Date.now();
-   db.prepare("UPDATE candidate_discovery_runs SET status='failed',finished_at=?,error='discovery_run_timed_out' WHERE status='running' AND started_at IS NOT NULL AND started_at<?").run(now,now-10*60*1000);
+   const ts=now();
+   db.prepare("UPDATE candidate_discovery_runs SET status='failed',finished_at=?,error='discovery_run_timed_out' WHERE status='running' AND started_at IS NOT NULL AND started_at<?").run(ts,ts-10*60*1000);
    const running=db.prepare("SELECT id FROM candidate_discovery_runs WHERE status='running' LIMIT 1").get();
    if(running)return null;
    const queued=db.prepare("SELECT * FROM candidate_discovery_runs WHERE status='queued' ORDER BY requested_at ASC LIMIT 1").get();
    if(!queued)return null;
-   db.prepare("UPDATE candidate_discovery_runs SET status='running',started_at=? WHERE id=?").run(now,queued.id);
+   db.prepare("UPDATE candidate_discovery_runs SET status='running',started_at=? WHERE id=?").run(ts,queued.id);
    return {runId:queued.id,existingHosts:collectKnownHostnames()};
   });
  }
@@ -417,6 +417,7 @@ function createStore({filename,now=()=>Date.now()}={}){
   if(typeof runId!=='string'||!runId.trim())throw Error('runId required');
   const row=db.prepare('SELECT * FROM candidate_discovery_runs WHERE id=?').get(runId);
   if(!row)throw Error('discovery run not found');
+  if(row.status!=='running')throw Error('discovery run is not running');
   let insertedCount=0,duplicateCount=0,rejectedCount=0;
   const insertedNames=[];
   if(status==='completed'&&Array.isArray(candidates)){
@@ -430,7 +431,7 @@ function createStore({filename,now=()=>Date.now()}={}){
   }
   const finalSummary={...(summary&&typeof summary==='object'?summary:{}),insertedCount,duplicateCount,rejectedCount,insertedNames};
   const finalStatus=status==='failed'?'failed':'completed';
-  db.prepare('UPDATE candidate_discovery_runs SET status=?,finished_at=?,summary_json=?,error=? WHERE id=?').run(finalStatus,Date.now(),JSON.stringify(finalSummary),error?String(error).slice(0,300):null,runId);
+  db.prepare('UPDATE candidate_discovery_runs SET status=?,finished_at=?,summary_json=?,error=? WHERE id=?').run(finalStatus,now(),JSON.stringify(finalSummary),error?String(error).slice(0,300):null,runId);
   return formatCandidateDiscoveryRun(db.prepare('SELECT * FROM candidate_discovery_runs WHERE id=?').get(runId));
  }
  return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,admitCollectedReferrals,batchSetReferrals,recordOutboundClick,listOutboundClickStats,autoApproveLowRiskProposals,submitCandidate,listCandidates,reviewCandidate,approvedCandidate,listApprovedCandidates,enqueueCandidateDiscovery,latestCandidateDiscoveryRun,claimCandidateDiscovery,completeCandidateDiscovery,getAdminPasswordHash,setAdminPassword,verifyAdminPassword,close:()=>db.close()};

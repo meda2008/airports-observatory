@@ -91,7 +91,7 @@ function openControlStore({filename,store,clock=()=>Date.now(),database}={}){
  }
  db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');if(!database)db.close();throw e;}
  // All acceptance writes use this connection so cancellation/config changes cannot interleave.
- const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
+ const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r;}catch(e){if(db.isTransaction){try{db.exec('ROLLBACK');}catch{}}throw e;}};
  const event=(type,{siteId=null,jobId=null,actor=null,details={}}={})=>db.prepare('INSERT INTO collector_events(type,site_id,job_id,actor,details_json,created_at) VALUES(?,?,?,?,?,?)').run(type,siteId,jobId,actor?redactText(actor):null,JSON.stringify(publicValue(details)),clock());
  const profileRow=id=>db.prepare('SELECT p.*,s.due_at FROM collector_profiles p JOIN sites s ON s.id=p.site_id WHERE p.site_id=?').get(id);
  const runRow=id=>db.prepare('SELECT * FROM collector_runs WHERE id=?').get(id);

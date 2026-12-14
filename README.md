@@ -21,6 +21,7 @@
 ├── hosting/                                         # 部署防呆脚本（磁盘与镜像层预检）
 ├── lib/                                             # 公共领域库（含迁入的 core-view.mjs）
 ├── scripts/                                         # 采集计划、审计与校验工具
+├── vigorai-site/                                    # 伴生工程技术站（vigorai.top，npm run build:vigorai）
 └── tests/                                           # 单元测试与前端/网关安全回归测试
 ```
 
@@ -45,7 +46,7 @@ docker compose -f deploy-service/compose.three-services.yaml config --services
 node scripts/verify-deploy-catalog.cjs
 ```
 
-Compose 示例值用于配置解析。启动前按三服务文档提供实际配置与私有挂载路径。离线目录检查使用临时 SQLite，比对原始目录与归档规则。
+Compose 示例值用于配置解析（相对 secret 挂载路径以 `deploy-service/` 目录为准）。启动前按三服务文档提供实际配置与私有挂载路径。离线目录检查使用临时 SQLite，比对原始目录与归档规则。
 
 ## 回归测试与历史原件
 
@@ -55,7 +56,7 @@ Compose 示例值用于配置解析。启动前按三服务文档提供实际配
 
 ## 网关与安全隔离模式
 
-- **公开前端域名（`PUBLIC_WEB_HOSTS`）**：仅同源提供公开只读页面与只读 `/api/*`（`/api/stats`、`/api/catalog`、`/api/search`、`/api/airports/Axxx` 等），强制剥离请求 `Authorization` 头，并拦截 `/console*`、`/assistance*`、`/api/admin/*`、`/internal/*`。
+- **公开前端域名（`PUBLIC_WEB_HOSTS`）**：仅同源提供公开只读页面与只读 `/api/*`（`/api/stats`、`/api/catalog`、`/api/search`、`/api/airports/Axxx` 等），支持 SSR SEO/GEO 页面（`/airports/:id`、`/guides/*`、`/methodology`、`/privacy`、`/terms`、`/contact`、`/robots.txt`、`/sitemap.xml`、`/llms.txt`、`/ads.txt`、可选 IndexNow/AdSense 与深浅色切换 `/theme-toggle.js`），强制剥离请求 `Authorization` 头，并拦截 `/console*`、`/assistance*`、`/api/admin/*`、`/internal/*`、`/collector-health*`。
 - **公开只读 API 域名（`PUBLIC_API_HOST`）**：仅开放白名单只读接口并按 `FRONTEND_ORIGIN` 返回精确 CORS。
 - **独立管理域名（`ADMIN_HOST`）**：需要高强度 `ADMIN_TOKEN`（Bearer/Basic）鉴权，拒绝跨站写请求，继续屏蔽 `/internal/*`。
 

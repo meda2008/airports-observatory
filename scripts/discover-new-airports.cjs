@@ -31,6 +31,7 @@ function normalizeCandidateUrl(raw) {
     const u = new URL(String(raw || '').trim());
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
     if (isIgnoredHost(u.hostname)) return null;
+    if (/\.(?:png|jpe?g|gif|webp|svg|ico|css|js|json|xml|pdf|zip|tar|gz|apk|exe|dmg|mp4|mp3)$/i.test(u.pathname)) return null;
     return {url: stripCandidateReferrals(u), hostname: u.hostname.toLowerCase()};
   } catch {
     return null;
@@ -58,11 +59,13 @@ function extractCandidateLinks(text = '') {
 function loadExistingHostnames(root = path.resolve(__dirname, '..')) {
   const hosts = new Set();
   const catalogFile = path.join(root, 'catalog', 'catalog.v1.json');
-  if (fs.existsSync(catalogFile)) {
+  for (const file of [catalogFile, path.join(root, 'catalog', 'supplement.json')]) {
+    if (!fs.existsSync(file)) continue;
     try {
-      const data = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
-      for (const r of data.catalog || data.items || []) {
-        for (const u of [r.officialUrl, r.coreInfo?.website?.url]) {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const list = Array.isArray(data) ? data : (data.catalog || data.items || Object.values(data.records || data.sites || {}));
+      for (const r of list || []) {
+        for (const u of [r?.officialUrl, r?.url, r?.website?.url, r?.coreInfo?.website?.url]) {
           if (!u) continue;
           try { hosts.add(new URL(u).hostname.toLowerCase()); } catch {}
         }

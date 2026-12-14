@@ -1209,3 +1209,9 @@
 .password-change-box form {
   margin-top: 12px;
 }
+
+:root[data-theme="dark"] .auth-panel input:disabled {
+  background: #1e293b;
+  color: #94a3b8;
+  border-color: #334155;
+}

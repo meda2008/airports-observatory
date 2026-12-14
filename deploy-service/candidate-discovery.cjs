@@ -17,7 +17,7 @@ const IGNORED_HOSTS = new Set([
   'netflix.com', 'disneyplus.com', 'openai.com', 'chatgpt.com', 'claude.ai', 'anthropic.com',
   'imgur.com', 'sm.ms', 'postimg.cc', 'shields.io', 'img.shields.io', 'badgen.net',
   'w3.org', 'schema.org', 'mozilla.org', 'example.com', 'example.org', 'localhost', '127.0.0.1',
-  'vigorai.top', 'vpn.vigorai.top', 'airports-admin.vigorai.top',
+  'vigorai.top', 'vpn.vigorai.top',
   // Common review/directory aggregators themselves (we read them as sources, not as airport candidates)
   'duyaoss.com', 'jichang.gg', 'kerrynotes.com', 'shadowrocket.one', 'clashx.pro', 'askahh.com', 'runtushare.net'
 ]);
@@ -37,6 +37,8 @@ function isIgnoredHost(hostname) {
   const h = String(hostname || '').toLowerCase().replace(/^www\./, '').trim();
   if (!h || !h.includes('.') || net.isIP(h)) return true;
   if (/(?:^|\.)(?:local|localhost|internal|invalid|test|onion)$/.test(h)) return true;
+  const envAdmin = String(process.env.ADMIN_HOST || '').toLowerCase().replace(/^www\./, '').trim();
+  if (envAdmin && (h === envAdmin || h.endsWith('.' + envAdmin))) return true;
   if (IGNORED_HOSTS.has(h)) return true;
   for (const blocked of IGNORED_HOSTS) {
     if (h.endsWith('.' + blocked)) return true;
@@ -116,30 +118,61 @@ function extractCandidatesFromText(text = '', sourceLabel = 'public_source') {
   return [...found.values()];
 }
 
-async function fetchTextSafe(fetchImpl, url, {timeoutMs = 10000, headers = {}} = {}) {
+function isSafePublicHttpsUrl(raw) {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
+    const h = u.hostname.toLowerCase();
+    if (!h || !h.includes('.') || net.isIP(h)) return null;
+    if (/(?:^|\.)(?:local|localhost|internal|invalid|test|onion)$/.test(h)) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchTextSafe(fetchImpl, url, {timeoutMs = 10000, headers = {}, signal = null, maxRedirects = 5} = {}) {
   const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) return {ok: false, status: 0, finalUrl: url, text: '', error: 'aborted'};
+    signal.addEventListener('abort', onAbort, {once: true});
+  }
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      redirect: 'follow',
-      signal: ctrl.signal,
-      headers: {
-        'user-agent': UA,
-        'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        ...headers
+    let currentUrl = url;
+    for (let hop = 0; hop <= maxRedirects; hop++) {
+      const res = await fetchImpl(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: ctrl.signal,
+        headers: {
+          'user-agent': UA,
+          'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          ...headers
+        }
+      });
+      const loc = res.status >= 300 && res.status < 400 ? res.headers?.get?.('location') : null;
+      if (loc) {
+        if (hop >= maxRedirects) return {ok: false, status: 0, finalUrl: currentUrl, text: '', error: 'too_many_redirects'};
+        const nextUrl = isSafePublicHttpsUrl(new URL(loc, currentUrl).href);
+        if (!nextUrl) return {ok: false, status: 0, finalUrl: currentUrl, text: '', error: 'unsafe_redirect'};
+        currentUrl = nextUrl;
+        continue;
       }
-    });
-    const text = await res.text();
-    return {ok: res.ok, status: res.status, finalUrl: res.url || url, text};
+      const text = await res.text();
+      return {ok: res.ok, status: res.status, finalUrl: res.url || currentUrl, text};
+    }
+    return {ok: false, status: 0, finalUrl: currentUrl, text: '', error: 'too_many_redirects'};
   } catch (error) {
     return {ok: false, status: 0, finalUrl: url, text: '', error: error?.message || String(error)};
   } finally {
     clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onAbort);
   }
 }
 
-async function fetchGithubSources(fetchImpl, queries = DEFAULT_GITHUB_QUERIES, {maxReposPerQuery = 6, maxReadmes = 8} = {}) {
+async function fetchGithubSources(fetchImpl, queries = DEFAULT_GITHUB_QUERIES, {maxReposPerQuery = 6, maxReadmes = 8, signal = null} = {}) {
   const candidates = [];
   const repoSeen = new Set();
   const readmeTargets = [];
@@ -149,6 +182,7 @@ async function fetchGithubSources(fetchImpl, queries = DEFAULT_GITHUB_QUERIES, {
     const apiUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=updated&per_page=${maxReposPerQuery}`;
     const res = await fetchTextSafe(fetchImpl, apiUrl, {
       timeoutMs: 12000,
+      signal,
       headers: {accept: 'application/vnd.github+json', 'user-agent': 'airports-observatory-discovery'}
     });
     if (!res.ok) continue;
@@ -169,7 +203,7 @@ async function fetchGithubSources(fetchImpl, queries = DEFAULT_GITHUB_QUERIES, {
   }
 
   await Promise.all(readmeTargets.map(async (target) => {
-    const res = await fetchTextSafe(fetchImpl, target.url, {timeoutMs: 10000});
+    const res = await fetchTextSafe(fetchImpl, target.url, {timeoutMs: 10000, signal});
     if (res.ok && res.text) {
       sourcesOk++;
       candidates.push(...extractCandidatesFromText(res.text.slice(0, 120000), `github_readme:${target.fullName}`));
@@ -179,12 +213,13 @@ async function fetchGithubSources(fetchImpl, queries = DEFAULT_GITHUB_QUERIES, {
   return {sourcesOk, candidates};
 }
 
-async function probeAirportPanel(fetchImpl, candidate, {timeoutMs = 8000} = {}) {
+async function probeAirportPanel(fetchImpl, candidate, {timeoutMs = 8000, signal = null} = {}) {
   const origin = candidate.url;
 
   // 1. V2Board / XBoard guest config API (highest precision)
   const guestRes = await fetchTextSafe(fetchImpl, `${origin}/api/v1/guest/comm/config`, {
     timeoutMs,
+    signal,
     headers: {accept: 'application/json'}
   });
   if (guestRes.ok && guestRes.text && guestRes.text.trim().startsWith('{')) {
@@ -211,7 +246,7 @@ async function probeAirportPanel(fetchImpl, candidate, {timeoutMs = 8000} = {}) 
   }
 
   // 2. Homepage HTML fingerprint (SSPanel / WHMCS / V2Board SPA / Airport portal)
-  const homeRes = await fetchTextSafe(fetchImpl, origin, {timeoutMs});
+  const homeRes = await fetchTextSafe(fetchImpl, origin, {timeoutMs, signal});
   if (!homeRes.ok && homeRes.status !== 403) {
     return {verified: false, reason: `http_${homeRes.status || 'err'}`};
   }
@@ -269,7 +304,8 @@ async function discoverNewAirports({
   publicSources = DEFAULT_PUBLIC_SOURCES,
   maxProbes = 35,
   concurrency = 8,
-  probeTimeoutMs = 8000
+  probeTimeoutMs = 8000,
+  signal = null
 } = {}) {
   const existingHostSet = new Set();
   const existingRootSet = new Set();
@@ -284,7 +320,7 @@ async function discoverNewAirports({
   let scannedSources = 0;
 
   // 1. GitHub Search + READMEs
-  const gh = await fetchGithubSources(fetchImpl, githubQueries);
+  const gh = await fetchGithubSources(fetchImpl, githubQueries, {signal});
   scannedSources += gh.sourcesOk;
   for (const c of gh.candidates) {
     if (!rawMap.has(c.rootDomain)) rawMap.set(c.rootDomain, c);
@@ -293,7 +329,7 @@ async function discoverNewAirports({
   // 2. Public directory & TG preview sources
   await Promise.all(publicSources.map(async (src) => {
     if (!src?.url) return;
-    const res = await fetchTextSafe(fetchImpl, src.url, {timeoutMs: 10000});
+    const res = await fetchTextSafe(fetchImpl, src.url, {timeoutMs: 10000, signal});
     if (!res.ok || !res.text) return;
     scannedSources++;
     for (const c of extractCandidatesFromText(res.text.slice(0, 180000), `public:${src.name || src.url}`)) {
@@ -310,10 +346,22 @@ async function discoverNewAirports({
   const rejectedReasons = {};
   let idx = 0;
   await Promise.all(Array.from({length: Math.min(concurrency, Math.max(1, toProbe.length))}, async () => {
-    while (idx < toProbe.length) {
+    while (idx < toProbe.length && !signal?.aborted) {
       const item = toProbe[idx++];
-      const res = await probeAirportPanel(fetchImpl, item, {timeoutMs: probeTimeoutMs});
+      const res = await probeAirportPanel(fetchImpl, item, {timeoutMs: probeTimeoutMs, signal});
       if (res.verified) {
+        let finalHost = '';
+        let finalRoot = '';
+        try {
+          finalHost = new URL(res.url).hostname.toLowerCase().replace(/^www\./, '');
+          finalRoot = registrableKey(finalHost);
+        } catch {}
+        if ((finalHost && existingHostSet.has(finalHost)) || (finalRoot && existingRootSet.has(finalRoot))) {
+          rejectedReasons.redirected_to_existing = (rejectedReasons.redirected_to_existing || 0) + 1;
+          continue;
+        }
+        if (finalHost) existingHostSet.add(finalHost);
+        if (finalRoot) existingRootSet.add(finalRoot);
         verified.push({
           name: res.name,
           url: res.url,

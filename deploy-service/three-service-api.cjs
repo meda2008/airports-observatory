@@ -133,6 +133,7 @@ function createThreeServiceApi({filename,adminToken,internalToken,proxyKey=null,
   run:x=>discovery.isJob(x.runId)?discovery.get(x.runId):control.getRun(x.runId)||null,
  };
  server.on('request',async(req,res)=>{
+  try{
   const url=new URL(req.url,'http://api');
   if(['/health','/ready','/collector-health'].includes(url.pathname)){
    const sendHealth=(status,value)=>res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(req.method==='HEAD'?undefined:JSON.stringify(value));
@@ -168,11 +169,11 @@ function createThreeServiceApi({filename,adminToken,internalToken,proxyKey=null,
    }else{res.writeHead(405);res.end();return;}res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result));}catch{res.writeHead(409,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end('{"error":"assistance_request_rejected_refresh_current_session"}');}return;
   }
   if(url.pathname==='/api/admin/performance/retained'&&req.method==='POST'){
-   try{const result=retained.enqueue(await readJson(req));res.writeHead(202,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result));}catch{res.writeHead(409);res.end('{"error":"retained_source_request_rejected"}');}return;
+   try{const result=retained.enqueue(await readJson(req));res.writeHead(202,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result));}catch{res.writeHead(409,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end('{"error":"retained_source_request_rejected"}');}return;
   }
   if(url.pathname==='/api/admin/performance/snapshot'&&req.method==='GET'){
    const raw=url.searchParams.get('sites'),ids=raw?.split(',');
-   if([...url.searchParams.keys()].some(k=>k!=='sites')||url.searchParams.getAll('sites').length>1||ids&&(new Set(ids).size!==ids.length||ids.some(id=>!/^A\d{3}$/.test(id)))){res.writeHead(400);res.end('{"error":"invalid_site_scope"}');return;}
+   if([...url.searchParams.keys()].some(k=>k!=='sites')||url.searchParams.getAll('sites').length>1||ids&&(new Set(ids).size!==ids.length||ids.some(id=>!/^A\d{3}$/.test(id)))){res.writeHead(400,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end('{"error":"invalid_site_scope"}');return;}
    const selected=new Set(ids||store.listSites().map(s=>s.id));
    const value={profiles:control.listProfiles().filter(p=>selected.has(p.siteId)).map(p=>({siteId:p.siteId,revision:p.revision,config:p.config})),sites:store.listSites().filter(s=>selected.has(s.id)).map(s=>({id:s.id,revision:s.revision,document:s.document}))};
    res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));return;
@@ -187,19 +188,19 @@ function createThreeServiceApi({filename,adminToken,internalToken,proxyKey=null,
    catch{return send(500,{error:'discovery_task_unavailable'});}
   }
   if(url.pathname==='/api/admin/discovery/seeds'&&['GET','POST'].includes(req.method)){
-   try{const result=req.method==='GET'?{items:discovery.listSeeds()}:discovery.registerSeed(await readJson(req));res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result));}catch{res.writeHead(409);res.end('{"error":"discovery_seed_rejected"}');}return;
+   try{const result=req.method==='GET'?{items:discovery.listSeeds()}:discovery.registerSeed(await readJson(req));res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result));}catch{res.writeHead(409,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end('{"error":"discovery_seed_rejected"}');}return;
   }
   if(url.pathname==='/api/admin/discovery/import-retained'&&req.method==='POST'){
-   try{const x=await readJson(req),result=discovery.importRetained({seedId:x.seedId,captures:x.captures,actor:x.actor});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));}catch{res.writeHead(409);res.end('{"error":"retained_publisher_import_rejected"}');}return;
+   try{const x=await readJson(req),result=discovery.importRetained({seedId:x.seedId,captures:x.captures,actor:x.actor});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));}catch{res.writeHead(409,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end('{"error":"retained_publisher_import_rejected"}');}return;
   }
   if(url.pathname==='/api/admin/discovery/reclassify-retained'&&req.method==='POST'){
-   try{const x=await readJson(req),result=discovery.reclassifyRetained({jobId:x.jobId,actor:x.actor});res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result));}catch{res.writeHead(409);res.end('{"error":"retained_discovery_review_rejected"}');}return;
+   try{const x=await readJson(req),result=discovery.reclassifyRetained({jobId:x.jobId,actor:x.actor});res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result));}catch{res.writeHead(409,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end('{"error":"retained_discovery_review_rejected"}');}return;
   }
   if(url.pathname==='/api/admin/discovery/follow'&&req.method==='POST'){
-   try{const x=await readJson(req),result=discovery.follow({parentJobId:x.parentJobId,evidenceId:x.evidenceId,url:x.url,repairBlockedNavigation:x.repairBlockedNavigation===true,actor:x.actor||'admin_publisher_evidence_follow'});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));}catch{res.writeHead(409);res.end('{"error":"publisher_follow_rejected"}');}return;
+   try{const x=await readJson(req),result=discovery.follow({parentJobId:x.parentJobId,evidenceId:x.evidenceId,url:x.url,repairBlockedNavigation:x.repairBlockedNavigation===true,actor:x.actor||'admin_publisher_evidence_follow'});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));}catch{res.writeHead(409,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end('{"error":"publisher_follow_rejected"}');}return;
   }
   if(url.pathname==='/api/admin/discovery'&&req.method==='POST'){
-   try{const x=await readJson(req);const result=discovery.enqueue({seedId:x.seedId,actor:x.actor||'admin_entry_discovery'});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));}catch{res.writeHead(409);res.end('{"error":"discovery_request_rejected"}');}return;
+   try{const x=await readJson(req);const result=discovery.enqueue({seedId:x.seedId,actor:x.actor||'admin_entry_discovery'});res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));}catch{res.writeHead(409,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end('{"error":"discovery_request_rejected"}');}return;
   }
   if(!url.pathname.startsWith('/internal/')){if(url.pathname.startsWith('/api/')||isPublicPageRoute(url.pathname))return base(req,res);res.writeHead(404);res.end('Not found');return;}
   const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
@@ -230,8 +231,15 @@ function createThreeServiceApi({filename,adminToken,internalToken,proxyKey=null,
    }
    send([400,413].includes(error?.status)?error.status:409,{ok:false,error:'internal_request_rejected'});
   }
+  }catch(err){
+   if(res.headersSent||res.destroyed){try{res.destroy();}catch{}return;}
+   const sqliteCode=Number.isInteger(err?.errcode)?err.errcode&0xff:null;
+   const status=err?.code==='ERR_INVALID_URL'?400:(sqliteCode===5||sqliteCode===6||['SQLITE_BUSY','SQLITE_LOCKED'].includes(err?.code))?503:500;
+   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+   res.end(JSON.stringify({error:status===400?'invalid_request_url':status===503?'storage_temporarily_unavailable':'internal_server_error'}));
+  }
  });
- server.on('close',()=>{clearInterval(publicationTimer);clearInterval(scheduleTimer);resetCompletenessDb();void publisher.close();assistance.close();discovery.close();measurements.close();control.close();catalogDb.close();store.close();});
+ server.on('close',()=>{clearInterval(publicationTimer);clearInterval(scheduleTimer);resetCompletenessDb();Promise.resolve(publisher.close()).catch(()=>{});assistance.close();discovery.close();measurements.close();control.close();catalogDb.close();store.close();});
  // Match the existing close callback contract: callers may remove the SQLite
  // files as soon as it fires, including on Windows where open handles block removal.
  const closeServer=server.close.bind(server);

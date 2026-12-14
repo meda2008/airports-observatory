@@ -136,6 +136,24 @@ function createPublicGateway({
 
   const secret = validateAdminToken(adminToken || readFile(process.env.ADMIN_TOKEN_FILE, 'utf8'));
   const bodyLimit = Number.isFinite(maxBodyBytes) && maxBodyBytes > 0 ? maxBodyBytes : DEFAULT_MAX_BODY_BYTES;
+  const basicFailBuckets = new Map();
+  const checkBasicBlocked = (ip) => {
+    const entry = basicFailBuckets.get(ip);
+    if (!entry) return null;
+    if (Date.now() >= entry.resetAt) { basicFailBuckets.delete(ip); return null; }
+    return entry.count >= 20 ? Math.max(1, Math.ceil((entry.resetAt - Date.now()) / 1000)) : null;
+  };
+  const recordBasicFail = (ip) => {
+    const now = Date.now();
+    let entry = basicFailBuckets.get(ip);
+    if (!entry || now >= entry.resetAt) {
+      if (basicFailBuckets.size >= 1000) basicFailBuckets.delete(basicFailBuckets.keys().next().value);
+      entry = {count: 0, resetAt: now + 60000};
+      basicFailBuckets.set(ip, entry);
+    }
+    entry.count++;
+    return entry.count >= 20 ? Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) : null;
+  };
 
   const respond = (res, status, body, extra = {}) => {
     res.writeHead(status, {
@@ -234,7 +252,7 @@ function createPublicGateway({
     }
 
     const managementApi = route.startsWith('/api/admin/');
-    const shell = new Set(['/', '/console', '/console.html', '/console.js', '/console.css', '/index.css', '/public-directory']);
+    const shell = new Set(['/', '/console', '/console.html', '/console.js', '/console.css', '/index.css', '/theme-toggle.js', '/public-directory']);
     if (!managementApi && !shell.has(route)) return respond(res, 404, {error: 'not_found'});
     if (route === '/public-directory' && ['GET', 'HEAD'].includes(req.method)) {
       const target = verifiedFrontendOrigin || (webHosts.length ? 'https://' + webHosts[0] : null);
@@ -246,8 +264,21 @@ function createPublicGateway({
     const basic = supplied.startsWith('Basic ');
     let authorization = supplied || null;
     if (basic) {
+      const ip = String(req.socket?.remoteAddress || 'unknown');
+      const blockedSec = checkBasicBlocked(ip);
+      if (blockedSec) {
+        res.setHeader('Retry-After', String(blockedSec));
+        return respond(res, 429, {error: 'too_many_authentication_attempts'});
+      }
       const decoded = Buffer.from(supplied.slice(6), 'base64').toString('utf8');
-      if (!equal(decoded, 'admin:' + secret)) return respond(res, 401, {error: 'administrator_authentication_required'});
+      if (!equal(decoded, 'admin:' + secret)) {
+        const retrySec = recordBasicFail(ip);
+        if (retrySec) {
+          res.setHeader('Retry-After', String(retrySec));
+          return respond(res, 429, {error: 'too_many_authentication_attempts'});
+        }
+        return respond(res, 401, {error: 'administrator_authentication_required'});
+      }
       authorization = 'Bearer ' + secret;
     }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {

@@ -63,7 +63,7 @@ GitHub 仓库核验和后续接入见下节。CF/访问验证的 `clickConfirmed
 
 ## GitHub 能力接入与实测边界（2026-11-03）
 
-- 本地图片识别：采用 https://github.com/sml2h3/ddddocr ，MIT，固定安装 `ddddocr==1.5.6`，Python 必须低于3.13。Windows隔离环境在 `deploy-service/data/ocr-venv`；服务器可设置私有 `OCR_PYTHON` 路径。没有把图片、验证码或密码发送给商业服务。当前 Docker 镜像尚未包含 Python/OCR 依赖，不能宣称镜像内 OCR 已验收。
+- 本地图片识别：采用 https://github.com/sml2h3/ddddocr ，MIT，固定安装 `ddddocr==1.5.6`，Python 必须低于3.13。Windows隔离环境在 `deploy-service/data/ocr-venv`；服务器可设置私有 `OCR_PYTHON` 路径。没有把图片、验证码或密码发送给商业服务。当前 `deploy-service/Dockerfile` 的 `collector-full` 阶段已内置 Python 3 与 `/opt/airports-ocr`（`ddddocr==1.5.6`），而 `runtime-lite` 阶段保持纯 Node.js（不含 Python/Chromium）；默认后台无交互 Worker 仍未启用全自动解题。
 - CF：核验 https://github.com/techinz/playwright-captcha ，Apache-2.0。它是Python实现，文档建议隐身浏览器补丁以提升点击成功率，还提供外部商业API模式；未直接安装或移植整库。当前原生控件点击适配放在 `collection/verification-actions.mjs`，与现有内置浏览器/Playwright共用，不调用商业API，不安装扩展，不伪造CF令牌。只允许正常呈现 `challenges.cloudflare.com` HTTPS资源；不允许向它顶层导航，也不放开任意第三方域。
 - 登录：沿用已安装的 https://github.com/microsoft/playwright ，Apache-2.0。`collection/builtin-auth.mjs` 让 IAB 和服务器复用 `deploy-service/auth.cjs`。当前 X-Air 已增加从可见表单核对的独立auth选择器；有正向登录标识才报告authenticated，密码框消失但落到错误页不算成功。
 

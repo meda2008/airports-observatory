@@ -20,7 +20,7 @@
 ## 长期复算材料
 
 - `forecast-ledger.v1.ndjson` 是首日245条弃判记录的原样副本，哈希链没有改写。
-- `archives/public-evidence-2026-10-25.zip` 是公开证据包的原样副本；来源登记的archiveRef/originalContainers可定位包内原始响应或失败元数据，不依赖聊天工作目录。
+- `archives/public-evidence-2026-10-25.zip` 是离线归档的公开证据包副本（不随 Git 仓库提交，需按同版本归档恢复）；来源登记的archiveRef/originalContainers可定位包内原始响应或失败元数据，不依赖聊天工作目录。
 - 归档只允许明确白名单下载，不把原始HTML、原项目数据或凭证目录作为静态目录公开。
 
 ## 遗留分类补全

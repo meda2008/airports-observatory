@@ -134,6 +134,7 @@ function renderLayout({title, description, canonicalUrl, ogType = 'website', jso
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 22l7-14 7 14-7-4-7 4z' fill='%23fff'/%3E%3C/svg%3E">
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
@@ -174,7 +175,7 @@ ${adsenseBlock ? `${adsenseBlock}
       <div class="footer-brand">
         <span class="brand-title">航向</span>
         <p>价格与条款以各站点实际结算页为准；部分入口含已披露的用户推荐链接。</p>
-        <p><a href="/guides">全部选购专题</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/multi-device">多设备</a> · <a href="/guides/refund">退款政策</a> · <a href="/methodology">数据口径</a> · <a href="/privacy">隐私政策</a> · <a href="/terms">免责声明</a> · <a href="/contact">联系我们</a></p>
+        <p><a href="/guides">全部选购专题</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-10-cny">10元内</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/under-50-cny">50元内</a> · <a href="/guides/high-traffic">大流量</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/multi-device">多设备</a> · <a href="/guides/alipay">支付宝</a> · <a href="/guides/wechat">微信支付</a> · <a href="/guides/usdt">USDT</a> · <a href="/guides/refund">退款政策</a> · <a href="/methodology">数据口径</a> · <a href="/privacy">隐私政策</a> · <a href="/terms">免责声明</a> · <a href="/contact">联系我们</a></p>
       </div>
       ${renderSocialLinksHtml()}
     </div>
@@ -1395,7 +1396,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td class="table-price">${escapeHtml(priceText)}</td>
               <td>${escapeHtml(item.paymentSummary || '无')}</td>
               <td>${escapeHtml(normalizeRefundDisplay(null, item.refundSummary))}</td>
-              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1414,7 +1415,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(item.speed || '无')}</td>
               <td>${escapeHtml(item.stability || '无')}</td>
               <td class="table-price">${escapeHtml(priceText)}</td>
-              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1432,7 +1433,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(item.deviceLabel)}</td>
               <td>${escapeHtml(normalizeQuotaDisplay(item.plan?.quota))}</td>
               <td>${escapeHtml(item.paymentSummary || '无')}</td>
-              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1451,7 +1452,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(monthlyApprox)}</td>
               <td>${escapeHtml(normalizeQuotaDisplay(item.plan?.quota))}</td>
               <td>${escapeHtml(item.paymentSummary || '无')}</td>
-              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1469,7 +1470,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(normalizePeriodDisplay(item.plan?.billingPeriod || '一次性'))}</td>
               <td>${escapeHtml(normalizeQuotaDisplay(item.plan?.quota))}</td>
               <td>${escapeHtml(item.paymentSummary || '无')}</td>
-              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1489,7 +1490,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(item.display?.quota || normalizeQuotaDisplay(item.plan?.quota))}</td>
               <td>${escapeHtml(perGb)}</td>
               <td>${escapeHtml(item.display?.payment || '无')}</td>
-              <td><a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a></td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')

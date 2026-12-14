@@ -104,7 +104,7 @@ async function runCandidateDiscoveryLoop({
       if (run?.runId) {
         log({service: 'candidate_discovery', status: 'started', runId: run.runId, knownHosts: (run.existingHosts || []).length});
         try {
-          const result = await discoverFn({existingHosts: run.existingHosts || [], fetchImpl});
+          const result = await discoverFn({existingHosts: run.existingHosts || [], fetchImpl, signal});
           await postInternal('/internal/candidate-discovery/complete', {
             runId: run.runId,
             status: 'completed',
@@ -130,7 +130,9 @@ async function runCandidateDiscoveryLoop({
         }
         continue;
       }
-    } catch {}
+    } catch (err) {
+      if (!signal.aborted && process.env.DEBUG_CANDIDATE_DISCOVERY) console.error(JSON.stringify({service: 'candidate_discovery', status: 'poll_error', reason: err?.message || String(err)}));
+    }
     try {
       await delay(pollMs, undefined, {signal});
     } catch (error) {

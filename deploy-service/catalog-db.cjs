@@ -107,7 +107,7 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
    if(syncState)db.prepare('INSERT INTO catalog_sync_state VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET snapshot_id=excluded.snapshot_id,source_hash=excluded.source_hash,state_key=excluded.state_key').run(id,syncState.sourceHash,syncState.key);
    const published=publication();
    db.exec('COMMIT');return{status:current?.content_sha256===digest?'unchanged':'published',...published};
-  }catch(e){db.exec('ROLLBACK');throw e;}
+  }catch(e){if(db.isTransaction){try{db.exec('ROLLBACK');}catch{}}throw e;}
  }
  function publicationFrom(m){return m?{snapshotId:m.id,importedAt:m.imported_at,sourceAsOf:m.source_as_of,contentSha256:m.content_sha256}:null;}
  function publication(){return publicationFrom(meta());}
@@ -198,7 +198,7 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
  function readSnapshot(read){
   db.exec('BEGIN');
   try{const value=read();db.exec('COMMIT');return value;}
-  catch(error){db.exec('ROLLBACK');throw error;}
+  catch(error){if(db.isTransaction){try{db.exec('ROLLBACK');}catch{}}throw error;}
  }
  let filterSnapshot,filterRecords;
  function filters(snapshotId){

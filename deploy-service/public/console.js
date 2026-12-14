@@ -525,7 +525,9 @@ function clearSession(message, { alert = false, focus = false } = {}) {
   $('#collector-empty').hidden = false;
   $('#collector-status-filter').value = 'all'; if ($('#checkpoint-type-filter')) $('#checkpoint-type-filter').value = 'all';
   for (const id of ['kpi-pending-proposals', 'kpi-blocked-jobs', 'kpi-pending-candidates', 'kpi-referral-bound', 'kpi-clicks-30d']) $('#' + id).textContent = '—';
-  for (const id of ['auth-form', 'collector-config', 'collector-search', 'referral']) $('#' + id).reset();
+  if (typeof candidateDiscoverTimer !== 'undefined' && candidateDiscoverTimer) { clearTimeout(candidateDiscoverTimer); candidateDiscoverTimer = null; }
+  if ($('#candidate-discover-status')) $('#candidate-discover-status').textContent = '';
+  for (const id of ['auth-form', 'collector-config', 'collector-search', 'referral', 'password-change-form']) if ($('#' + id)) $('#' + id).reset();
   for (const id of ['token', 'reviewer', 'site-search', 'config-entry', 'config-pages', 'config-interval', 'config-fields', 'config-advanced']) $('#' + id).value = '';
   for (const id of ['collector-name', 'collector-meta', 'collector-auth-status', 'collector-count', 'proposal-count', 'validation-meta', 'validation-basis', 'revision-warning', 'draft-status', 'toggle-site']) $('#' + id).textContent = '';
   for (const id of ['update-service', 'database', 'jobs', 'checkpoints', 'proposals', 'referral-results', 'candidate-results', 'collector-list', 'collection-summary', 'collection-events', 'validation-matrix', 'batch-results', 'reparse-results', 'batch-review-results', 'events']) $('#' + id).replaceChildren();
@@ -796,17 +798,22 @@ $('#candidate-list-btn').addEventListener('click', () => loadCandidates(1));
 $('#candidates-previous').addEventListener('click', () => loadCandidates(candidatePage - 1));
 $('#candidates-next').addEventListener('click', () => loadCandidates(candidatePage + 1));
 $('#referral-list').addEventListener('click', referrals);
-$('#referral-extract')?.addEventListener('click', async () => {
-  const epoch = session;
+$('#referral-extract')?.addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget, epoch = session;
+  if (btn.disabled) return;
+  btn.disabled = true;
   try {
     const d = await api('/api/admin/referrals/extract', {});
     if (epoch !== session) return;
     $('#referral-results').replaceChildren(facts(d, [['boundCount', '新提取并绑定'], ['skippedCount', '跳过/未找到']]), raw(d, '自动提取明细'));
     record(`自动提取推荐链接：绑定 ${d.boundCount || 0} 条`);
   } catch (e) { if (epoch === session) fail('自动提取推荐链接失败：' + e.message); }
+  finally { if (epoch === session) btn.disabled = false; }
 });
-$('#referral-stats')?.addEventListener('click', async () => {
-  const epoch = session;
+$('#referral-stats')?.addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget, epoch = session;
+  if (btn.disabled) return;
+  btn.disabled = true;
   try {
     const d = await api('/api/admin/referrals/stats?days=30');
     if (epoch !== session) return;
@@ -814,15 +821,19 @@ $('#referral-stats')?.addEventListener('click', async () => {
     $('#referral-results').replaceChildren(facts(d, [['days', '统计天数'], ['totalClicks', '总点击次数']]), raw(d, '各站点点击统计'));
     record('读取外链点击统计');
   } catch (e) { if (epoch === session) fail('读取点击统计失败：' + e.message); }
+  finally { if (epoch === session) btn.disabled = false; }
 });
-$('#referral-check')?.addEventListener('click', async () => {
-  const epoch = session;
+$('#referral-check')?.addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget, epoch = session;
+  if (btn.disabled) return;
+  btn.disabled = true;
   try {
     const d = await api('/api/admin/referrals/check', {});
     if (epoch !== session) return;
     $('#referral-results').replaceChildren(facts(d, [['total', '检测总数'], ['okCount', '正常可用'], ['deadCount', '不可用/死链'], ['originChangedCount', '跳转换域名']]), raw(d, '链接巡检结果'));
     record(`推荐链接巡检完成：正常 ${d.okCount || 0}，异常 ${d.deadCount || 0}`, (d.deadCount || 0) > 0);
   } catch (e) { if (epoch === session) fail('链接可用性检测失败：' + e.message); }
+  finally { if (epoch === session) btn.disabled = false; }
 });
 $('#auto-low-risk-review')?.addEventListener('click', async () => {
   const b = $('#auto-low-risk-review'), epoch = session;

@@ -41,7 +41,7 @@ jobs:
       - name: Install Playwright Chromium
         run: ./deploy-service/node_modules/.bin/playwright install --with-deps chromium
       - name: Run checks
-        run: npm run check
+        run: npm run check && npm run build:vigorai
 
       - name: Run required public and admin Chromium regressions
         run: |

@@ -170,7 +170,7 @@ Environment="OLLAMA_KEEP_ALIVE=30m"
       {
         heading: '如何设计低延迟的观测与成本账单表',
         html: `<p>网关本身绝不能成为性能瓶颈，记录审计日志时应采用异步批量写入，避免同步阻塞 SSE 流式转发。每条请求只需落盘最关键的元数据：<code>request_id</code>、<code>tenant_id</code>、<code>model</code>、<code>provider</code>、<code>ttft_ms</code>（首字延迟）、<code>total_ms</code>、<code>input_tokens</code>、<code>output_tokens</code>、<code>estimated_cost_usd</code> 与 <code>status_code</code>。</p>
-<p>有了这 9 个字段，每天只需一条简单的 SQL 聚合就能看清各业务线的单位调用成本和 P95 首字延迟，为后续“高频简单任务切轻量模型、复杂推理保留旗舰模型”的路由优化提供确凿依据。</p>`
+<p>有了这 10 个字段，每天只需一条简单的 SQL 聚合就能看清各业务线的单位调用成本和 P95 首字延迟，为后续“高频简单任务切轻量模型、复杂推理保留旗舰模型”的路由优化提供确凿依据。</p>`
       },
       {
         heading: '密钥安全与隐私合规底线',

@@ -29,7 +29,7 @@
 
 ## 3. 反向代理请求头剥离（Caddy）
 
-- `web` 层（Caddy）在转发请求至上游 `api` 前，统一剥离客户端传入的不可信内部认证头或代理伪造头（如内部令牌头、伪造的转发来源头），确保只有受信任的内部链路能够传递身份与来源上下文，防止请求头走私与权限绕过。
+- `Caddy` 与 `web.cjs` / `public-gateway.cjs` 在转发请求至上游 `api` 前，统一剥离客户端传入的不可信内部认证头或代理伪造头（`oai-authenticated-user-*`、`X-Forwarded-User`、`X-Remote-User` 以及公开域名的 `Authorization`），并在公开域名拦截 `/console*`、`/assistance*`、`/api/admin/*`、`/internal/*` 与 `/collector-health*`，防止请求头走私与越权访问。
 
 ---
 
@@ -41,10 +41,10 @@
 
 ---
 
-## 5. 前端安全（防 XSS 与内存 Token）
+## 5. 前端安全（防 XSS 与 HttpOnly 会话 Cookie）
 
 - **使用 `textContent` 防 XSS**：前端渲染动态数据与用户输入时，统一使用 `textContent`（而非 `innerHTML`）写入 DOM 节点，阻断存储型与反射型 XSS 注入路径。
-- **内存态 Token 管理**：管理员认证令牌仅保存在浏览器运行时内存中，不写入 `localStorage`、`sessionStorage` 或持久化的非 `HttpOnly` Cookie，降低令牌被跨站脚本或本地持久化泄露的风险。
+- **`HttpOnly` 会话 Cookie 与鉴权限流**：管理后台（`/console`）通过 `POST /api/admin/auth/login` 换取 `HttpOnly; SameSite=Strict`（HTTPS 下附加 `Secure`）会话 Cookie，令牌不写入 `localStorage` 或 `sessionStorage`；修改密码后立即轮换会话，并在网关 Basic Auth 与后台鉴权前实施 IP 失败限流（返回 `429` 与 `Retry-After`）。
 
 ---
 

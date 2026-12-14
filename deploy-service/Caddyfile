@@ -1,5 +1,5 @@
 # 公开同源前端与三服务反向代理加固配置模板
-# 本地默认监听 :80；生产可通过环境变量 PUBLIC_WEB_HOST=airports.vigorai.top 自动启用 HTTPS
+# 本地默认监听 :80；生产可通过环境变量 PUBLIC_WEB_HOST=vpn.vigorai.top 自动启用 HTTPS
 {$PUBLIC_WEB_HOST::80} {
     encode zstd gzip
     request_body {
@@ -9,6 +9,8 @@
     # 公开站严格拦截管理后台与内部 RPC 路径（大小写无关）
     @blocked path_regexp blocked (?i)^/(console|assistance|api/admin|internal)([/.].*)?$
     respond @blocked 404
+    @blocked_health path_regexp blocked_health (?i)^/collector-health([/.].*)?$
+    respond @blocked_health 404
 
     reverse_proxy {$WEB_UPSTREAM:web:8080} {
         header_up -oai-authenticated-user-id
@@ -18,12 +20,13 @@
         header_up -Authorization
     }
 
+    @https protocol https
+    header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
     header {
         -Server
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
     }
 }
 
@@ -31,7 +34,7 @@
 # 生产三域名同源部署参考模板（切流至 Oracle 反代时启用，按实际域名替换示例占位）
 # ---------------------------------------------------------------------------
 # # 1. 公开同源前端（静态页 + 只读 /api/*）
-# airports.vigorai.top {
+# vpn.vigorai.top {
 #     encode zstd gzip
 #     request_body {
 #         max_size 9MB
