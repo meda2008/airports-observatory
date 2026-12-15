@@ -35,7 +35,7 @@ function escXml(s) {
 }
 
 function safeLd(obj) {
-  return JSON.stringify(obj).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+  return JSON.stringify(obj).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
 function countChars(html) {
@@ -49,6 +49,7 @@ function layout({title, description, canonical, ogType = 'website', currentNav =
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 22l7-14 7 14-7-4-7 4z' fill='%23fff'/%3E%3C/svg%3E">
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   <link rel="canonical" href="${esc(canonical)}">
@@ -317,6 +318,7 @@ ${related.map((r) => renderCard(r, catMap)).join('\n')}
   }
 
   // 4. Compliance & E-E-A-T static pages
+  const today = new Date().toISOString().slice(0, 10);
   const staticPages = [
     {
       slug: 'about',
@@ -362,7 +364,7 @@ ${related.map((r) => renderCard(r, catMap)).join('\n')}
       desc: '说明 VigorAI Tech（vigorai.top）的数据收集边界、本地存储与 Google AdSense 第三方广告 Cookie 政策。',
       h1: '隐私政策与 Cookie 声明',
       body: `
-        <p>最后更新日期：2026 年 12 月 13 日</p>
+        <p>最后更新日期：${today.slice(0, 4)} 年 ${Number(today.slice(5, 7))} 月 ${Number(today.slice(8, 10))} 日</p>
         <h2>1. 我们收集哪些信息</h2>
         <p>VigorAI Tech（<code>https://vigorai.top</code>）为公开技术阅读网站，不要求访客注册账号，也不主动收集姓名、手机号、支付信息等个人敏感数据。本站仅在您的浏览器本地 <code>localStorage</code> 中保存浅色/深色界面主题偏好，该数据不会上传至服务器。</p>
         <h2>2. 服务器基础访问日志</h2>
@@ -387,7 +389,7 @@ ${related.map((r) => renderCard(r, catMap)).join('\n')}
       desc: '阅读 VigorAI Tech（vigorai.top）的内容版权说明、技术示例使用风险提示与免责声明。',
       h1: '使用条款与免责声明',
       body: `
-        <p>最后更新日期：2026 年 12 月 13 日</p>
+        <p>最后更新日期：${today.slice(0, 4)} 年 ${Number(today.slice(5, 7))} 月 ${Number(today.slice(8, 10))} 日</p>
         <h2>1. 内容许可与版权</h2>
         <p>除非另有注明，VigorAI Tech 发布的原创技术文章与图表均归本站作者所有。欢迎以标注出处并附原文链接的方式进行非商业摘录；未经授权请勿整站采集或用于商业转载。</p>
         <h2>2. 技术配置与代码免责说明</h2>
@@ -433,7 +435,6 @@ ${sp.body}
   fs.writeFileSync(path.join(dist, `${INDEXNOW_KEY}.txt`), `${INDEXNOW_KEY}\n`, 'utf8');
   fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`, 'utf8');
 
-  const today = '2026-12-13';
   const urls = [
     {loc: `${ORIGIN}/`, lastmod: today, priority: '1.0'},
     ...CATEGORIES.map((c) => ({loc: `${ORIGIN}/category/${c.slug}.html`, lastmod: today, priority: '0.85'})),
@@ -446,7 +447,7 @@ ${sp.body}
   fs.writeFileSync(path.join(dist, 'sitemap.xml'), sitemapXml, 'utf8');
 
   const rssXml = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n<channel>\n  <title>${escXml(SITE_NAME)}</title>\n  <link>${ORIGIN}/</link>\n  <description>${escXml('原创 AI 工程、网络协议与 Linux 自托管技术笔记')}</description>\n  <language>zh-CN</language>\n${posts
-    .map((p) => `  <item><title>${escXml(p.title)}</title><link>${ORIGIN}/posts/${p.slug}.html</link><guid>${ORIGIN}/posts/${p.slug}.html</guid><pubDate>${new Date(p.date + 'T08:00:00Z').toUTCString()}</pubDate><description>${escXml(p.summary)}</description></item>`)
+    .map((p) => `  <item><title>${escXml(p.title)}</title><link>${escXml(`${ORIGIN}/posts/${encodeURIComponent(p.slug)}.html`)}</link><guid>${escXml(`${ORIGIN}/posts/${encodeURIComponent(p.slug)}.html`)}</guid><pubDate>${new Date(p.date + 'T08:00:00Z').toUTCString()}</pubDate><description>${escXml(p.summary)}</description></item>`)
     .join('\n')}\n</channel>\n</rss>\n`;
   fs.writeFileSync(path.join(dist, 'rss.xml'), rssXml, 'utf8');
 
@@ -459,4 +460,5 @@ ${sp.body}
   }, null, 2));
 }
 
-build();
+if (require.main === module) build();
+module.exports = {build};

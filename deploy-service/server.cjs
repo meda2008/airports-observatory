@@ -29,7 +29,7 @@ function publicFacts(document={}){
 function publicSearch(data){return {...pick(data,['criterion','currency','maxMonthly','status','excludedCount','evidenceAsOf','limitations','reason','total','page','pages','snapshotId']),items:data.items.map(i=>({...pick(i,['id','name','comparison','unitPrices','matchingPlanCount','planKey','paymentSummary','refundSummary','display']),plan:pick(i.plan,['name','amount','currency','billingPeriod','quota','conciseQuota','concisePeriod','quotaReset','observedAt','restrictions','sourceIds']),link:pick(i.link,['url','type','label','disclosure','verifiedAt'])}))};}
 function createRateLimiter({windowMs=60000,max=180,maxKeys=2000}={}){
  const buckets=new Map();
- return function check(key){
+ function check(key){
   const now=Date.now();
   let entry=buckets.get(key);
   if(!entry||now>=entry.resetAt){
@@ -39,7 +39,39 @@ function createRateLimiter({windowMs=60000,max=180,maxKeys=2000}={}){
   }
   entry.count++;
   return {allowed:entry.count<=max,retryAfterSec:Math.max(1,Math.ceil((entry.resetAt-now)/1000))};
+ }
+ check.isBlocked=key=>{
+  const now=Date.now(),entry=buckets.get(key);
+  if(!entry)return null;
+  if(now>=entry.resetAt){buckets.delete(key);return null;}
+  return entry.count>=max?{blocked:true,retryAfterSec:Math.max(1,Math.ceil((entry.resetAt-now)/1000))}:null;
  };
+ return check;
+}
+const DEFAULT_CSP="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const ADSENSE_PUBLIC_CSP=[
+ "default-src 'self'",
+ "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com",
+ "style-src 'self' 'unsafe-inline'",
+ "img-src 'self' data: https:",
+ "connect-src 'self' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com",
+ "frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://www.google.com https://fundingchoicesmessages.google.com",
+ "object-src 'none'",
+ "frame-ancestors 'none'",
+ "base-uri 'self'",
+ "form-action 'self'"
+].join('; ');
+function injectAdSenseHtml(html){
+ const seo=require('./seo-geo.cjs');
+ const client=seo.normalizeAdSenseClient(process.env.GOOGLE_ADSENSE_CLIENT);
+ if(!client)return html;
+ const headTag=seo.renderAdSenseHeadTags(client);
+ let out=html;
+ if(headTag&&!out.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'))out=out.replace('</head>',`  ${headTag}
+</head>`);
+ const slot=seo.normalizeAdSenseSlot(process.env.GOOGLE_ADSENSE_SLOT_HOME);
+ if(slot)out=out.replace('<!-- ADSENSE_HOME_SLOT -->',seo.renderAdSenseUnit({client,slot,label:'首页广告'}));
+ return out;
 }
 function createServer({store,catalogDb,controlStore,measurementStore,registry=[],baseDir,serviceProvider=makeCatalogServiceProvider({baseDir}),syncPublication=()=>catalogDb?.sync(),publicationReady=()=>true,adminToken=process.env.ADMIN_TOKEN,proxyKey=null,secureAdminHost=process.env.ADMIN_HTTPS_HOST,rateLimit={}}={}){
  const adminFailLimiter=createRateLimiter({windowMs:rateLimit.windowMs??60000,max:rateLimit.adminAuthFailMax??20});
@@ -71,12 +103,18 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
  function authorizeAdmin(req,res){
   if(authorizedRequests.has(req))return authorizedRequests.get(req);
   if(!adminToken&&!store?.getAdminPasswordHash?.()){send(res,503,{error:'管理员接口未配置'});return null;}
+  const ip=clientIp(req);
   const authHeader=String(req.headers.authorization||'');
   const bearerRaw=authHeader.startsWith('Bearer ')?authHeader.slice(7):'';
-  const bearerOk=bearerRaw?verifyAdminSecret(bearerRaw):false;
-  const cookieSession=bearerOk?null:getAdminSession(req);
+  const cookieSession=getAdminSession(req);
+  let bearerOk=false;
+  if(bearerRaw){
+   const preBlocked=adminFailLimiter.isBlocked(ip);
+   if(preBlocked){res.setHeader('Retry-After',String(preBlocked.retryAfterSec));send(res,429,{error:'认证失败次数过多，请稍后再试'});return null;}
+   bearerOk=verifyAdminSecret(bearerRaw);
+  }
   if(!bearerOk&&!cookieSession){
-   const lim=adminFailLimiter(clientIp(req));
+   const lim=adminFailLimiter(ip);
    if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));send(res,429,{error:'认证失败次数过多，请稍后再试'});}
    else send(res,401,{error:'需要管理员认证'});
    return null;
@@ -129,21 +167,23 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
   return {status:'sync_failed',reason:'复核已保存，发布未成功；请重新同步现有资料。'};
  }
  const server=http.createServer(async(req,res)=>{
-  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',DEFAULT_CSP);
   if(secureRequest(req)||String(req.headers['x-forwarded-proto']||'').split(',')[0].trim().toLowerCase()==='https')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
   try{
    const url=new URL(req.url,'http://localhost'),route=url.pathname;
    if((req.method==='GET'||req.method==='HEAD')&&route==='/public-directory'){res.writeHead(302,{Location:'/'});return res.end();}
-   if(req.method==='GET'&&route==='/api/mailbox-privacy'){res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});return res.end(require('./mailbox-privacy.cjs').policy);}
-   if(req.method==='GET'&&route==='/api/measurement-status'){const state=measurementStore?.status();return send(res,200,{modules:{webEvidence:{status:'existing_reviewed_pipeline'},lineMeasurement:{status:state?.realMeasurementStatus||'NOT_CONFIGURED'},continuousProbe:{status:state?.realMeasurementStatus||'NOT_CONFIGURED'},historicalEvidence:{status:'available_identity_scoped_timeline'}},independentMeasurementConfigured:!!state?.realRouteReadyProfiles,automaticApproval:false,combinedScore:null});}
+   if((req.method==='GET'||req.method==='HEAD')&&route==='/api/mailbox-privacy'){res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});return res.end(req.method==='HEAD'?undefined:require('./mailbox-privacy.cjs').policy);}
+   if((req.method==='GET'||req.method==='HEAD')&&route==='/api/measurement-status'){const state=measurementStore?.status(),payload={modules:{webEvidence:{status:'existing_reviewed_pipeline'},lineMeasurement:{status:state?.realMeasurementStatus||'NOT_CONFIGURED'},continuousProbe:{status:state?.realMeasurementStatus||'NOT_CONFIGURED'},historicalEvidence:{status:'available_identity_scoped_timeline'}},independentMeasurementConfigured:!!state?.realRouteReadyProfiles,automaticApproval:false,combinedScore:null};res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'});return res.end(req.method==='HEAD'?undefined:JSON.stringify(payload));}
    if(route.startsWith('/api/admin/')){
-    if(!adminToken)return send(res,503,{error:'管理员接口未配置'});
+    if(!adminToken&&!store?.getAdminPasswordHash?.())return send(res,503,{error:'管理员接口未配置'});
     if(route==='/api/admin/auth/login'&&req.method==='POST'){
      if(!sameOriginWrite(req))return send(res,403,{error:'cross_site_write_rejected'});
+     const ip=clientIp(req),preBlocked=adminFailLimiter.isBlocked(ip);
+     if(preBlocked){res.setHeader('Retry-After',String(preBlocked.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
      let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch{return send(res,400,{error:'无效 JSON'});}
      const rawToken=typeof input.token==='string'?input.token:typeof input.password==='string'?input.password:'';
      if(!verifyAdminSecret(rawToken)){
-      const lim=adminFailLimiter(clientIp(req));
+      const lim=adminFailLimiter(ip);
       if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
       return send(res,401,{error:'管理员密码或令牌无效'});
      }
@@ -169,12 +209,23 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     }
     if(route==='/api/admin/auth/password'&&req.method==='POST'){
      if(!store?.setAdminPassword)return send(res,503,{error:'持久存储不可用'});
+     const ip=clientIp(req),preBlocked=adminFailLimiter.isBlocked(ip);
+     if(preBlocked){res.setHeader('Retry-After',String(preBlocked.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
      let input;try{input=await readJsonObject(req,{maxBytes:4096});}catch{return send(res,400,{error:'无效 JSON'});}
      const cur=typeof input.currentPassword==='string'?input.currentPassword:'',next=typeof input.newPassword==='string'?input.newPassword:'';
-     if(!verifyAdminSecret(cur))return send(res,401,{error:'当前密码或令牌不正确'});
+     if(!verifyAdminSecret(cur)){
+      const lim=adminFailLimiter(ip);
+      if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'认证失败次数过多，请稍后再试'});}
+      return send(res,401,{error:'当前密码或令牌不正确'});
+     }
      if(next.length<12||next.length>200)return send(res,400,{error:'新密码长度须为 12 至 200 位'});
      const saved=store.setAdminPassword(next);
-     for(const sid of [...adminSessions.keys()])if(!cookieSession||sid!==cookieSession.sid)adminSessions.delete(sid);
+     for(const sid of [...adminSessions.keys()])adminSessions.delete(sid);
+     if(cookieSession){
+      const newSid=crypto.randomBytes(32).toString('hex'),expiresAt=Date.now()+SESSION_TTL_MS;
+      adminSessions.set(newSid,{reviewer:cookieSession.reviewer,expiresAt});
+      res.setHeader('Set-Cookie',`${SESSION_COOKIE}=${newSid}; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}${secureRequest(req)?'; Secure':''}`);
+     }
      return send(res,200,{updated:true,updatedAt:saved.updatedAt});
     }
     if(!store)return send(res,503,{error:'持久存储不可用'});
@@ -290,26 +341,33 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
      if(out.reason==='existing_candidate')return send(res,200,{duplicate:true,reason:'existing_candidate'});
      return send(res,out.duplicate?200:201,out);
     }
-    catch(error){return send(res,400,{error:safeText(error.message).slice(0,200)});}
+    catch(error){const isSqlite=Number.isInteger(error?.errcode)||String(error?.code||'').startsWith('SQLITE_');return send(res,isSqlite?503:400,{error:isSqlite?'服务暂时不可用，请稍后再试':safeText(error.message).slice(0,200)});}
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return send(res,405,{error:'仅支持 GET 和 HEAD'});
+   const ssrVary=process.env.PUBLIC_ORIGIN?{}:{Vary:'Host'};
+   const useAdSenseCsp=Boolean(require('./seo-geo.cjs').normalizeAdSenseClient(process.env.GOOGLE_ADSENSE_CLIENT));
+   if(/^\/(?:go\/A\d{3}|airports\/A\d{3}|guides(?:\/.*)?|methodology\/?|privacy\/?|terms\/?|contact\/?|sitemap\.xml|llms\.txt)$/.test(route)){
+    const lim=publicApiLimiter(clientIp(req));
+    if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'请求过于频繁，请稍后再试'});}
+    if(useAdSenseCsp&&!route.startsWith('/go/')&&!route.endsWith('.xml')&&!route.endsWith('.txt'))res.setHeader('Content-Security-Policy',ADSENSE_PUBLIC_CSP);
+   }
    if(route==='/robots.txt'){
     const seo=require('./seo-geo.cjs');
-    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
     res.end(req.method==='HEAD'?undefined:seo.renderRobotsTxt({origin:seo.requestOrigin(req, undefined, secureRequest(req))}));
     return;
    }
    if(route==='/ads.txt'){
     const seo=require('./seo-geo.cjs'),body=seo.renderAdsTxt();
     if(!body)return send(res,404,{error:'Not found'});
-    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
     res.end(req.method==='HEAD'?undefined:body);
     return;
    }
    if(route==='/sitemap.xml'){
     const seo=require('./seo-geo.cjs');
     const items=catalogDb?.publication()?catalogDb.searchExport().catalog:serviceProvider().rawExport().catalog;
-    res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
     res.end(req.method==='HEAD'?undefined:seo.renderSitemapXml({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],lastmod:catalogDb?.publication()?.importedAt}));
     return;
    }
@@ -317,7 +375,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const seo=require('./seo-geo.cjs');
     const base=serviceProvider();
     const items=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
-    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
     res.end(req.method==='HEAD'?undefined:seo.renderLlmsTxt({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:base.evidenceAsOf}));
     return;
    }
@@ -325,7 +383,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const seo=require('./seo-geo.cjs'),base=serviceProvider();
     const items=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
     const html=seo.renderMethodologyPage({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:base.evidenceAsOf});
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
    }
@@ -333,14 +391,14 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const seo=require('./seo-geo.cjs'),base=serviceProvider();
     const pageKey=route.replace(/^\/|\/$/g,'');
     const html=seo.renderCompliancePage({page:pageKey,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
    }
    if(/^\/[a-f0-9]{32}\.txt$/i.test(route)){
     const seo=require('./seo-geo.cjs'),key=seo.resolveIndexNowKey();
     if(!key||route.slice(1,-4).toLowerCase()!==key.toLowerCase())return send(res,404,{error:'not_found'});
-    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'});
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
     res.end(req.method==='HEAD'?undefined:`${key}\n`);
     return;
    }
@@ -355,14 +413,14 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     const outboundRec={...record,officialUrl:record.officialUrl||record.website?.url||record.coreInfo?.website?.url};const link=require('../lib/needs-search.cjs').outbound(outboundRec,verifiedReferralLinks);
     const html=seo.renderAirportPage({record:{...record,pricing:record.pricing||record.coreInfo?.pricing,payment:record.payment||record.coreInfo?.payment,refund:record.refund||record.coreInfo?.refund,website:record.website||record.coreInfo?.website},catalogItems,link,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
    }
    if(route==='/guides'||route==='/guides/'){
     const seo=require('./seo-geo.cjs'),base=serviceProvider();
     const html=seo.renderGuidesIndexPage({origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
    }
@@ -374,7 +432,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const engine=catalogSearch||makeNeedsSearch(base);
     const catalogItems=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
     const html=seo.renderGuidePage({slug,searchEngine:{search:q=>engine.search(q,verifiedReferralLinks)},catalogItems,outboundFn:require('../lib/needs-search.cjs').outbound,verifiedReferralLinks,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'});
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
    }
@@ -437,21 +495,30 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
    const files={'/':'index.html','/index.html':'index.html','/index.js':'index.js','/theme-toggle.js':'theme-toggle.js','/plan-conditions.js':'plan-conditions.js','/index.css':'index.css','/console':'console.html','/console.html':'console.html','/console.js':'console.js','/console.css':'console.css'};
    if(files[route]){
     let asset=staticCache.get(files[route]);
-    if(!asset){
-     const body=fs.readFileSync(path.join(__dirname,'public',files[route]));
+    if(files[route]==='index.html'&&useAdSenseCsp)res.setHeader('Content-Security-Policy',ADSENSE_PUBLIC_CSP);
+    if(!asset||files[route]==='index.html'){
+     const rawBody=fs.readFileSync(path.join(__dirname,'public',files[route]));
+     const body=files[route]==='index.html'?Buffer.from(injectAdSenseHtml(rawBody.toString('utf8')),'utf8'):rawBody;
      const etag='"'+crypto.createHash('sha256').update(body).digest('hex').slice(0,16)+'"';
      const contentType=route.endsWith('.js')?'text/javascript; charset=utf-8':route.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8';
      const cacheControl=(route.endsWith('.js')||route.endsWith('.css'))?'public, max-age=60, must-revalidate':'no-cache';
      asset={body,etag,contentType,cacheControl};
-     staticCache.set(files[route],asset);
+     if(files[route]!=='index.html')staticCache.set(files[route],asset);
     }
-    if(req.headers['if-none-match']===asset.etag){res.writeHead(304,{'ETag':asset.etag,'Cache-Control':asset.cacheControl});res.end();return;}
+    const inm=String(req.headers['if-none-match']||'');
+    if(inm==='*'||inm.split(',').some(t=>t.trim().replace(/^W\//,'')===asset.etag)){res.writeHead(304,{'ETag':asset.etag,'Cache-Control':asset.cacheControl});res.end();return;}
     res.writeHead(200,{'Content-Type':asset.contentType,'ETag':asset.etag,'Cache-Control':asset.cacheControl});
     res.end(req.method==='HEAD'?undefined:asset.body);
     return;
    }
    send(res,404,{error:'路径不存在'});
-  }catch(error){send(res,error.status===400?400:409,{error:error.status===400?error.message:'操作无法完成，请检查版本或任务状态'});}
+  }catch(error){
+   if(res.headersSent||res.destroyed){try{res.destroy();}catch{}return;}
+   const sqliteCode=Number.isInteger(error?.errcode)?error.errcode&0xff:null;
+   if(sqliteCode===5||sqliteCode===6||['SQLITE_BUSY','SQLITE_LOCKED'].includes(error?.code))return send(res,503,{error:'服务暂时繁忙，请稍后再试'});
+   if(error?.code==='ERR_INVALID_URL')return send(res,400,{error:'无效请求路径'});
+   send(res,error.status===400?400:409,{error:error.status===400?error.message:'操作无法完成，请检查版本或任务状态'});
+  }
  });
  server.authorizeAdmin=authorizeAdmin;
  return server;

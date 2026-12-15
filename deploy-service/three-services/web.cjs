@@ -293,8 +293,10 @@ function createWebServer({
           }
         );
         activeRequest = request;
+        let cleanupListeners = () => {};
         request.setTimeout(120000, () => request.destroy(new Error('API timeout')));
         request.on('error', (error) => {
+          cleanupListeners();
           if (rejectedTooLarge || res.destroyed) return;
           const bodyless =
             !req.headers['transfer-encoding'] && (!req.headers['content-length'] || req.headers['content-length'] === '0');
@@ -314,7 +316,7 @@ function createWebServer({
         });
         if (attempts === 1) {
           let streamedBytes = 0;
-          const cleanupListeners = () => {
+          cleanupListeners = () => {
             req.removeListener('data', onData);
             req.removeListener('end', onEnd);
             req.removeListener('error', onReqError);

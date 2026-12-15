@@ -20,7 +20,7 @@ if (process.argv[2] === 'server') {
     const identity = await (await fetch('http://127.0.0.1:17890/identity')).json();
     assert.equal(identity.synthetic, true);
     assert.equal(identity.routeId, 'fixture-only');
-    const { measure } = require('./local-network-observer.cjs');
+    const { measure } = fs.existsSync(require('node:path').join(__dirname, 'local-network-observer.cjs')) ? require('./local-network-observer.cjs') : require('../../lib/local-network-observer.cjs');
     const result = await measure({ url: 'http://127.0.0.1:17890/download?bytes=4096', allowLoopback: true, role: 'local_fixture' }, { maxBytes: 8192, timeoutMs: 3000 });
     assert.equal(result.status, 'ok');
     assert.equal(result.bytesRead, 4096);

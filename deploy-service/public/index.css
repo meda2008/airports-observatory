@@ -1243,18 +1243,7 @@ footer:not(.site-footer) {
   padding: 0 !important;
 }
 
-.ad-slot ins.adsbygoogle:not([data-ad-status="filled"]) {
-  height: 0 !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-}
-
-.ad-slot:has(ins.adsbygoogle:not([data-ad-status="filled"])) {
-  margin: 0 auto !important;
-  padding: 0 16px !important;
-  min-height: 0 !important;
-}
+/* Only collapse explicitly unfilled AdSense slots so uninitialized responsive slots can still measure container width */
 
 [hidden] {
   display: none !important;
@@ -2677,4 +2666,25 @@ footer:not(.site-footer) {
   font-size: 12.5px;
   color: var(--ink-secondary);
   line-height: 1.5;
+}
+
+/* Dark-mode polish for active toggles, hover borders, and scroll shadows */
+:root[data-theme="dark"] .offer-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+:root[data-theme="dark"] .button-secondary:hover:not(:disabled),
+:root[data-theme="dark"] .offer-toggle:hover:not(:disabled) {
+  border-color: rgba(148, 163, 184, 0.45);
+}
+:root[data-theme="dark"] .table-wrap,
+:root[data-theme="dark"] #plan-comparison-content {
+  background:
+    linear-gradient(to right, var(--surface) 30%, rgba(15, 23, 42, 0)),
+    linear-gradient(to right, rgba(15, 23, 42, 0), var(--surface) 70%) 100% 0,
+    radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0)),
+    radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0)) 100% 0;
+  background-repeat: no-repeat;
+  background-size: 40px 100%, 40px 100%, 14px 100%, 14px 100%;
+  background-attachment: local, local, scroll, scroll;
 }

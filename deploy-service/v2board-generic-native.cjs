@@ -110,7 +110,7 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
       }
       captures.push({
         url: plans.url,
-        body: plans.body,
+        body: plans.body.slice(0, 200000),
         observedAt: plans.observedAt,
         kind: 'operator_visible_page',
         metadata: { representation: 'v2board_generic_native_plan_json', portalOrigin: origin, authenticationObserved: false }
@@ -121,7 +121,7 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
           if (cfg.status === 200 && hasUsefulConfigMeta(cfg.value?.data)) {
             captures.push({
               url: cfg.url,
-              body: cfg.body,
+              body: cfg.body.slice(0, 200000),
               observedAt: cfg.observedAt,
               kind: 'operator_visible_page',
               metadata: { representation: 'v2board_generic_native_guest_config_json', portalOrigin: origin, authenticationObserved: false }
@@ -230,7 +230,7 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
     }
     captures.push({
       url: plans.url,
-      body: plans.body,
+      body: plans.body.slice(0, 200000),
       observedAt: plans.observedAt,
       kind: 'authorized_account_page',
       metadata: { representation: 'v2board_generic_native_plan_json', portalOrigin: origin, authenticationObserved: true }
@@ -239,7 +239,7 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
     if (captures.length < MAX_CAPTURES && hasUsefulConfigMeta(gd) && safe(g)) {
       captures.push({
         url: g.url,
-        body: g.body,
+        body: g.body.slice(0, 200000),
         observedAt: g.observedAt,
         kind: 'operator_visible_page',
         metadata: { representation: 'v2board_generic_native_guest_config_json', portalOrigin: origin, authenticationObserved: false }
@@ -262,7 +262,7 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
         if (inv.status === 200 && Array.isArray(inv.value?.data?.codes) && inv.value.data.codes.length && safe(inv)) {
           captures.push({
             url: inv.url,
-            body: inv.body,
+            body: inv.body.slice(0, 200000),
             observedAt: inv.observedAt,
             kind: 'authorized_account_page',
             metadata: { representation: 'original_native_invite_http_json', authenticationObserved: true }

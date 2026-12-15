@@ -37,6 +37,8 @@ services:
       GOOGLE_ADSENSE_CLIENT: ${GOOGLE_ADSENSE_CLIENT:-}
       GOOGLE_ADSENSE_SLOT_HOME: ${GOOGLE_ADSENSE_SLOT_HOME:-}
       GOOGLE_ADSENSE_SLOT_DETAIL: ${GOOGLE_ADSENSE_SLOT_DETAIL:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-}
     volumes:
       - airports-data:/data
       - type: bind
@@ -68,6 +70,7 @@ services:
       retries: 3
       start_period: 20s
     restart: unless-stopped
+    init: true
     shm_size: 1gb
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]

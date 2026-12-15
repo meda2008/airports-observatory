@@ -3,31 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {openCatalogDb} = require('../deploy-service/catalog-db.cjs');
 const engine = require('../lib/collection-engine.cjs');
+const {stripHtml, extractTitle, extractLinks} = require('../lib/base-site-collector.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
-const CONFLICT_RE = /conflict|rejected|for_sale|cloud_phone|personal_blog|demonstration/i;
+const CONFLICT_RE = /conflict|rejected|for_sale|cloud_phone|personal_blog|demonstration|inherited_unverified/i;
 
-function stripHtml(html) {
-  return String(html || '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '\n')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '\n')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '\n')
-    .replace(/<\/(?:p|div|li|tr|h[1-6]|section|article|br|dd|dt)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
-
-function extractTitle(html) {
-  const m = String(html || '').match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  return m ? stripHtml(m[1]).slice(0, 200) : '';
-}
 
 function auditDatabase({root = ROOT} = {}) {
   const db = openCatalogDb({filename: ':memory:', root});
@@ -54,6 +34,10 @@ function auditDatabase({root = ROOT} = {}) {
       if (!c.refund?.summary || /not_confirmed/.test(c.refund?.status || '')) missing.push('refund');
       if (!c.privacy?.summary || /not_confirmed/.test(c.privacy?.status || '')) missing.push('privacy');
       if (!c.compatibility?.summary || /not_confirmed/.test(c.compatibility?.status || '')) missing.push('compatibility');
+      const secondaryMissing = [];
+      if (!c.trial?.summary || /not_confirmed/.test(c.trial?.status || '')) secondaryMissing.push('trial');
+      if (!c.operatingHistory?.summary || /not_confirmed/.test(c.operatingHistory?.status || '')) secondaryMissing.push('operatingHistory');
+      if (!c.promotions?.summary || /not_confirmed/.test(c.promotions?.status || '')) secondaryMissing.push('promotions');
       if (!missing.length) continue;
 
       const url = engine.safeUrl(c.website?.url);
@@ -65,6 +49,7 @@ function auditDatabase({root = ROOT} = {}) {
         url,
         websiteStatus,
         missing,
+        secondaryMissing,
         probeEligible: Boolean(url && !blockedByIdentity)
       });
     }
@@ -87,18 +72,6 @@ function auditDatabase({root = ROOT} = {}) {
   }
 }
 
-function extractLinks(html, baseUrl) {
-  const out = [];
-  const re = /<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  let m;
-  while ((m = re.exec(String(html || ''))) && out.length < 120) {
-    try {
-      const resolved = new URL(m[1].trim(), baseUrl).href;
-      out.push({url: resolved, label: stripHtml(m[2]).slice(0, 120)});
-    } catch {}
-  }
-  return out;
-}
 
 async function fetchSnapshot(url, {timeoutMs = 10000, fetchImpl = globalThis.fetch} = {}) {
   const capturedAt = new Date().toISOString();
