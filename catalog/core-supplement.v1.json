@@ -1,6 +1,6 @@
 {
   "schemaVersion": "airports-core-supplement.v1",
-  "generatedAt": "2026-11-02T13:06:55.406Z",
+  "generatedAt": "2026-12-19T15:32:29.477Z",
   "sources": [
     {
       "source_id": "CORE-H001",
@@ -45182,6 +45182,174 @@
       ],
       "independence_verified": false,
       "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-A063-20261219-PROFILE",
+      "source_type": "public_http_page",
+      "url": "https://forest-01.com/profile",
+      "navigationUrl": "https://forest-01.com/profile",
+      "originalRequestUrl": "https://forest-01.com/profile",
+      "publicReplayUrl": "https://forest-01.com/profile",
+      "publicReplayStatus": "oci_readonly_probe_observed",
+      "last_capture_at": "2026-12-19T15:30:36.611Z",
+      "capture_status": 200,
+      "responseStatusObserved": true,
+      "sha256": "644617ca6ae387a9a42d7d59de91d382ae2b4e9403d5ad5ce803607ef39fce91",
+      "archiveRef": "oci-d08-gap-probe-run-50505094126",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:forest-01.com",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A063"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-A166-20261219-GUEST-PLANS",
+      "source_type": "public_guest_api",
+      "url": "https://ndfkhh.aboutjump.xyz/api/v1/guest/plan/fetch",
+      "navigationUrl": "https://ndfkhh.aboutjump.xyz/api/v1/guest/plan/fetch",
+      "originalRequestUrl": "https://ndfkhh.aboutjump.xyz/api/v1/guest/plan/fetch",
+      "publicReplayUrl": "https://ndfkhh.aboutjump.xyz/api/v1/guest/plan/fetch",
+      "publicReplayStatus": "oci_readonly_probe_observed",
+      "last_capture_at": "2026-12-19T15:31:44.380Z",
+      "capture_status": 200,
+      "responseStatusObserved": true,
+      "sha256": "e78a14490ccc47820a3285d7821d0a3e99e326ad7af207b4c1864e6dbc435cfc",
+      "archiveRef": "oci-d08-gap-probe-run-50505094126",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:ndfkhh.aboutjump.xyz",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A166"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-A169-20261219-HOME",
+      "source_type": "public_http_page",
+      "url": "https://www.yingzi01.com/",
+      "navigationUrl": "https://www.yingzi01.com/",
+      "originalRequestUrl": "https://www.yingzi01.com/",
+      "publicReplayUrl": "https://www.yingzi01.com/",
+      "publicReplayStatus": "oci_readonly_probe_observed",
+      "last_capture_at": "2026-12-19T15:31:44.145Z",
+      "capture_status": 200,
+      "responseStatusObserved": true,
+      "sha256": "cbd83b2e7b42c169f04b14363ec9470dab5e8dd5a4cb8d9110233a7803353e12",
+      "archiveRef": "oci-d08-gap-probe-run-50505094126",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:www.yingzi01.com",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A169"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-A177-20261219-GUEST-PLANS",
+      "source_type": "public_guest_api",
+      "url": "https://nbqmhk.lingdongttt.sbs/api/v1/guest/plan/fetch",
+      "navigationUrl": "https://nbqmhk.lingdongttt.sbs/api/v1/guest/plan/fetch",
+      "originalRequestUrl": "https://nbqmhk.lingdongttt.sbs/api/v1/guest/plan/fetch",
+      "publicReplayUrl": "https://nbqmhk.lingdongttt.sbs/api/v1/guest/plan/fetch",
+      "publicReplayStatus": "oci_readonly_probe_observed",
+      "last_capture_at": "2026-12-19T15:31:52.630Z",
+      "capture_status": 200,
+      "responseStatusObserved": true,
+      "sha256": "e1e097fbfe1e68a1c58ac6e9e25bc700528cd3f62b1612f01fbcc145e1fb8c0c",
+      "archiveRef": "oci-d08-gap-probe-run-50505094126",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:nbqmhk.lingdongttt.sbs",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A177"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-A178-20261219-GUEST-PLANS",
+      "source_type": "public_guest_api",
+      "url": "https://5qf0zkp6ut.flyvttt.sbs/api/v1/guest/plan/fetch",
+      "navigationUrl": "https://5qf0zkp6ut.flyvttt.sbs/api/v1/guest/plan/fetch",
+      "originalRequestUrl": "https://5qf0zkp6ut.flyvttt.sbs/api/v1/guest/plan/fetch",
+      "publicReplayUrl": "https://5qf0zkp6ut.flyvttt.sbs/api/v1/guest/plan/fetch",
+      "publicReplayStatus": "oci_readonly_probe_observed",
+      "last_capture_at": "2026-12-19T15:31:57.913Z",
+      "capture_status": 200,
+      "responseStatusObserved": true,
+      "sha256": "b0ebec80488da5834221c0ba443636a21e7c7fcf4366fe3da7977053c74a773c",
+      "archiveRef": "oci-d08-gap-probe-run-50505094126",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:5qf0zkp6ut.flyvttt.sbs",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A178"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-A181-20261219-HOME",
+      "source_type": "rendered_public_page",
+      "url": "https://glados.space/",
+      "navigationUrl": "https://glados.space/",
+      "originalRequestUrl": "https://glados.space/",
+      "publicReplayUrl": "https://glados.space/",
+      "publicReplayStatus": "oci_readonly_probe_observed",
+      "last_capture_at": "2026-12-19T15:32:11.911Z",
+      "capture_status": 200,
+      "responseStatusObserved": true,
+      "sha256": "36638dd1e87912f3fc5699d4eae6f2e4686b344bfa4e813ed2c393e93af48123",
+      "archiveRef": "oci-d08-gap-probe-run-50505094126",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:glados.space",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A181"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
+    },
+    {
+      "source_id": "CORE-PUBLIC-A206-20261219-HOME",
+      "source_type": "rendered_public_page",
+      "url": "https://888.youtu7.shop/",
+      "navigationUrl": "https://888.youtu7.shop/",
+      "originalRequestUrl": "https://888.youtu7.shop/",
+      "publicReplayUrl": "https://888.youtu7.shop/",
+      "publicReplayStatus": "oci_readonly_probe_observed",
+      "last_capture_at": "2026-12-19T15:32:19.942Z",
+      "capture_status": 200,
+      "responseStatusObserved": true,
+      "sha256": "1435e20510def998e1a9da92db9ce3cc7803a9a9e3ad5a0d128c592abda26ba9",
+      "archiveRef": "oci-d08-gap-probe-run-50505094126",
+      "grade": "E1",
+      "independence_score": "I0",
+      "dependency_group": "same_observed_site:888.youtu7.shop",
+      "authenticationObserved": false,
+      "transactionVerified": false,
+      "recordIds": [
+        "A206"
+      ],
+      "independence_verified": false,
+      "operatorIdentityVerified": false
     }
   ],
   "records": [
@@ -51373,9 +51541,10 @@
       "recordId": "A181",
       "sourceIds": [
         "CORE-H006",
-        "CORE-AUTH-GLADOS-NETWORK-B183-SHOP-RULES"
+        "CORE-AUTH-GLADOS-NETWORK-B183-SHOP-RULES",
+        "CORE-PUBLIC-A181-20261219-HOME"
       ],
-      "checkedAt": "2026-10-28T08:40:19.563Z",
+      "checkedAt": "2026-12-19T15:32:11.911Z",
       "operatingHistory": {
         "serviceName": "GLaDOS",
         "recordIds": [
@@ -51570,6 +51739,19 @@
             "observedAt": "2026-10-28T08:40:19.563Z"
           }
         ]
+      },
+      "privacy": {
+        "summary": "官网公开页声明仅使用维持登录与保护账号所需的必要 Cookie、不使用广告 Cookie，并指向 Cookie Policy、Privacy Policy 与 Terms of Service；服务端日志保留细则本批未展开核验，且未经独立审计。",
+        "loggedData": [
+          "必要 Cookie：站方首页声明仅用于保持登录状态和保护账号，不使用广告 Cookie。",
+          "服务端连接日志或账号留存字段：本批仅抓取首页公开声明，未展开完整 Privacy Policy 正文，不能推定无日志。"
+        ],
+        "retentionPeriod": "公开首页未说明具体保留时长，实际保存与删除未核验。",
+        "independentlyAudited": false,
+        "sourceIds": [
+          "CORE-PUBLIC-A181-20261219-HOME"
+        ],
+        "observedAt": "2026-12-19T15:32:11.911Z"
       }
     },
     {
@@ -58107,9 +58289,10 @@
         "CORE-AUTO-CORE-AUTH-BATCH441-8c49fd621d3a862a01b2832c",
         "CORE-AUTO-CORE-AUTH-BATCH441-a9fa8968a53469f805a05438",
         "CORE-AUTO-CORE-AUTH-BATCH441-764bb746d8035db6dd4efc8c",
-        "CORE-AUTO-CORE-AUTH-BATCH441-5e4f259a7a54e8957ff29fcb"
+        "CORE-AUTO-CORE-AUTH-BATCH441-5e4f259a7a54e8957ff29fcb",
+        "CORE-PUBLIC-A169-20261219-HOME"
       ],
-      "checkedAt": "2026-11-02T06:22:01.027Z",
+      "checkedAt": "2026-12-19T15:31:44.145Z",
       "operatingHistory": {
         "serviceName": "影子机场",
         "recordIds": [
@@ -58599,6 +58782,17 @@
         "sourceIds": [
           "CORE-AUTO-CORE-AUTH-BATCH441-764bb746d8035db6dd4efc8c"
         ]
+      },
+      "compatibility": {
+        "summary": "官网公开页称提供全平台客户端支持，覆盖 Windows、macOS、Linux、iOS 与 Android（需登录后按系统下载）；具体代理协议及同时在线设备上限未在公开页说明，未实测安装。",
+        "requirements": [
+          "公开页列出桌面客户端（Windows、macOS、Linux）及移动端客户端（iOS、Android），提示登录后在控制台选择对应客户端。",
+          "未在公开页写明底层传输协议或同时在线设备限制，本批未实测客户端。"
+        ],
+        "sourceIds": [
+          "CORE-PUBLIC-A169-20261219-HOME"
+        ],
+        "observedAt": "2026-12-19T15:31:44.145Z"
       }
     },
     {
@@ -109691,9 +109885,10 @@
       "sourceIds": [
         "CORE-PUBLIC-NUTBIT-B39-BRAND",
         "CORE-AUTO-CORE-AUTH-BATCH442-3124c8b8e69dacf25ce28057",
-        "CORE-AUTH-FOREST-20261205-PLAN"
+        "CORE-AUTH-FOREST-20261205-PLAN",
+        "CORE-PUBLIC-A063-20261219-PROFILE"
       ],
-      "checkedAt": "2026-12-05T13:32:56.000Z",
+      "checkedAt": "2026-12-19T15:30:36.611Z",
       "website": {
         "url": "https://forest-01.com/download",
         "status": "brand_name_conflict",
@@ -110157,6 +110352,17 @@
         "sourceIds": [
           "CORE-AUTO-CORE-AUTH-BATCH442-3124c8b8e69dacf25ce28057"
         ]
+      },
+      "compatibility": {
+        "summary": "官网公开引导页写明“购买套餐 → 下载客户端 → 复制订阅链接 → 导入进 Shadowrocket”；其余客户端、支持协议与同时在线设备数未在公开页注明，本批未实测导入。",
+        "requirements": [
+          "公开引导提及通过订阅链接导入 Shadowrocket（iOS 第三方客户端）；未公开其余系统客户端清单或设备并发上限。",
+          "仅来自公开页面文案，未实测订阅导入与节点连接。"
+        ],
+        "sourceIds": [
+          "CORE-PUBLIC-A063-20261219-PROFILE"
+        ],
+        "observedAt": "2026-12-19T15:30:36.611Z"
       }
     },
     {
@@ -119866,9 +120072,10 @@
         "CORE-AUTO-CORE-AUTH-BATCH424-d0b2e6303a7f699bf3f9280d",
         "CORE-AUTO-CORE-AUTH-BATCH424-2a6c2332a8fd1f452f311c55",
         "CORE-AUTO-CORE-AUTH-BATCH426-93a043acc9de6b970143fad7",
-        "CORE-AUTO-CORE-AUTH-BATCH426-b78177847843c024f43f92e6"
+        "CORE-AUTO-CORE-AUTH-BATCH426-b78177847843c024f43f92e6",
+        "CORE-PUBLIC-A166-20261219-GUEST-PLANS"
       ],
-      "checkedAt": "2026-11-01T13:11:57.287Z",
+      "checkedAt": "2026-12-19T15:31:44.380Z",
       "website": {
         "url": "https://ndfkhh.aboutjump.xyz/",
         "status": "authenticated_named_service_observed",
@@ -120647,6 +120854,17 @@
           "CORE-AUTO-CORE-AUTH-BATCH426-93a043acc9de6b970143fad7",
           "CORE-AUTO-CORE-AUTH-BATCH426-b78177847843c024f43f92e6"
         ]
+      },
+      "compatibility": {
+        "summary": "公开套餐接口文案称采用 Shadowsocks (SS) 协议架构、不限制同时在线设备数，并声称全端支持及海外流媒体解锁；具体客户端清单与实际并发表现未独立测试。",
+        "requirements": [
+          "公开套餐描述明确提及 Shadowsocks (SS) 协议及“不限制同时在线设备数 / 不限制设备连接数”。",
+          "具体适配客户端版本、系统要求及流媒体解锁实效均属站方自述，本批未实测。"
+        ],
+        "sourceIds": [
+          "CORE-PUBLIC-A166-20261219-GUEST-PLANS"
+        ],
+        "observedAt": "2026-12-19T15:31:44.380Z"
       }
     },
     {
@@ -120661,9 +120879,10 @@
         "CORE-AUTO-CORE-AUTH-BATCH424-8e10656479ffa61b45664ba0",
         "CORE-AUTO-CORE-AUTH-BATCH424-1a989ee67fe8aa9526ea5625",
         "CORE-AUTO-CORE-AUTH-BATCH424-ee6b31267a2bfefcb327850f",
-        "CORE-AUTO-CORE-AUTH-BATCH424-7dd8b97957ced10abfa21791"
+        "CORE-AUTO-CORE-AUTH-BATCH424-7dd8b97957ced10abfa21791",
+        "CORE-PUBLIC-A177-20261219-GUEST-PLANS"
       ],
-      "checkedAt": "2026-11-01T09:57:00.183Z",
+      "checkedAt": "2026-12-19T15:31:52.630Z",
       "website": {
         "url": "https://nsktgoi.lingdongttt.sbs/",
         "status": "authenticated_named_service_observed",
@@ -121425,6 +121644,17 @@
           "CORE-AUTO-CORE-AUTH-BATCH424-ee6b31267a2bfefcb327850f",
           "CORE-AUTO-CORE-AUTH-BATCH424-7dd8b97957ced10abfa21791"
         ]
+      },
+      "compatibility": {
+        "summary": "公开套餐接口文案称全端/全平台兼容、支持 SS 协议且不限设备数量，并声称支持 Netflix、Disney+、YouTube 等海外影音；实际客户端适配与并发执行未独立测试。",
+        "requirements": [
+          "多档公开套餐均注明“支持 SS 协议，不限设备数量”。",
+          "未公开各系统客户端明细，流媒体解锁与并发表现属站方自述，本批未实测。"
+        ],
+        "sourceIds": [
+          "CORE-PUBLIC-A177-20261219-GUEST-PLANS"
+        ],
+        "observedAt": "2026-12-19T15:31:52.630Z"
       }
     },
     {
@@ -141614,9 +141844,10 @@
     {
       "recordId": "A206",
       "sourceIds": [
-        "CORE-AUTO-CORE-AUTH-BATCH422-aa9ecb80cac35478ea665e17"
+        "CORE-AUTO-CORE-AUTH-BATCH422-aa9ecb80cac35478ea665e17",
+        "CORE-PUBLIC-A206-20261219-HOME"
       ],
-      "checkedAt": "2026-11-01T08:40:03.606Z",
+      "checkedAt": "2026-12-19T15:32:19.942Z",
       "website": {
         "url": "https://111.youtu6.shop/",
         "status": "public_named_business_observed",
@@ -141738,6 +141969,17 @@
         "sourceIds": [
           "CORE-AUTO-CORE-AUTH-BATCH422-aa9ecb80cac35478ea665e17"
         ]
+      },
+      "compatibility": {
+        "summary": "官网公开页称客户端覆盖 Windows、macOS（支持 Intel 与 Apple 芯片）、Android 与 iOS，页面标注最多 5 台设备；具体传输协议及多设备并发限制未独立测试。",
+        "requirements": [
+          "公开页列出 Windows、macOS（Intel / Apple 芯片）、Android 与 iOS 客户端下载指引，并标注“最多 5 台设备”。",
+          "底层代理协议及实际并发执行情况未独立测试。"
+        ],
+        "sourceIds": [
+          "CORE-PUBLIC-A206-20261219-HOME"
+        ],
+        "observedAt": "2026-12-19T15:32:19.942Z"
       }
     },
     {
@@ -141751,9 +141993,10 @@
         "CORE-AUTO-CORE-AUTH-BATCH425-87db73c0304e105ed710cadc",
         "CORE-AUTO-CORE-AUTH-BATCH425-72ed964fe9c8e8d6e34789be",
         "CORE-AUTO-CORE-AUTH-BATCH425-18f921d43d3d1a8dda215e49",
-        "CORE-AUTO-CORE-AUTH-BATCH425-8ed5f79200c1bacf834db114"
+        "CORE-AUTO-CORE-AUTH-BATCH425-8ed5f79200c1bacf834db114",
+        "CORE-PUBLIC-A178-20261219-GUEST-PLANS"
       ],
-      "checkedAt": "2026-11-01T12:01:20.435Z",
+      "checkedAt": "2026-12-19T15:31:57.913Z",
       "website": {
         "url": "https://ehju.flyvastt.lol/",
         "status": "authenticated_named_service_observed",
@@ -142486,6 +142729,17 @@
           "CORE-AUTO-CORE-AUTH-BATCH425-18f921d43d3d1a8dda215e49",
           "CORE-AUTO-CORE-AUTH-BATCH425-8ed5f79200c1bacf834db114"
         ]
+      },
+      "compatibility": {
+        "summary": "公开套餐接口文案称采用 Shadowsocks 协议架构，支持电脑、手机、平板等多终端同时连接且不限制在线设备数量；具体客户端版本与实际并发表现未独立测试。",
+        "requirements": [
+          "公开套餐说明标注“采用 Shadowsocks 协议架构”“不限制在线设备数量”，支持电脑、手机、平板多终端共享。",
+          "具体客户端列表与多设备实际稳定性未独立测试。"
+        ],
+        "sourceIds": [
+          "CORE-PUBLIC-A178-20261219-GUEST-PLANS"
+        ],
+        "observedAt": "2026-12-19T15:31:57.913Z"
       }
     },
     {
