@@ -70,7 +70,7 @@ jobs:
           fi
 
           # Auto-discover env file near compose dir / release dir if label was empty
-          if [ -z "${DEPLOY_ENV_FILE:-}" ] || [ ! -f "${DEPLOY_ENV_FILE}" ]; then
+          if [ -z "${DEPLOY_ENV_FILE:-}" ] || (! [ -f "${DEPLOY_ENV_FILE}" ] && ! sudo test -f "${DEPLOY_ENV_FILE}"); then
             DEPLOY_ENV_FILE=""
             for search_dir in \
               "${DEPLOY_COMPOSE_DIR}" \
@@ -116,7 +116,7 @@ jobs:
           if [ -n "${DEPLOY_COMPOSE_PROJECT:-}" ]; then
             COMPOSE_ARGS+=(-p "${DEPLOY_COMPOSE_PROJECT}")
           fi
-          if [ -n "${DEPLOY_ENV_FILE:-}" ] && [ -f "${DEPLOY_ENV_FILE}" ]; then
+          if [ -n "${DEPLOY_ENV_FILE:-}" ] && ([ -f "${DEPLOY_ENV_FILE}" ] || sudo test -f "${DEPLOY_ENV_FILE}"); then
             COMPOSE_ARGS+=(--env-file "${DEPLOY_ENV_FILE}")
           fi
           FILES_CSV="${DEPLOY_COMPOSE_FILES:-compose.three-services.yaml,compose.public-gateway.yaml}"
@@ -129,7 +129,7 @@ jobs:
           echo "==> Recreating api, web, and collector containers (preserving volumes and secrets)..."
           (
             cd "${DEPLOY_COMPOSE_DIR}"
-            AIRPORTS_IMAGE="${AIRPORTS_IMAGE}" docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --force-recreate api web collector
+            sudo env AIRPORTS_IMAGE="${AIRPORTS_IMAGE}" docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --force-recreate api web collector
           )
 
           echo "==> Waiting for local readiness on 127.0.0.1:${WEB_PORT}..."
@@ -143,7 +143,7 @@ jobs:
           done
           if [ "${READY}" -ne 1 ]; then
             echo "::error::Service did not become ready on 127.0.0.1:${WEB_PORT}/ready within 60s."
-            (cd "${DEPLOY_COMPOSE_DIR}" && docker compose "${COMPOSE_ARGS[@]}" ps)
+            (cd "${DEPLOY_COMPOSE_DIR}" && sudo env AIRPORTS_IMAGE="${AIRPORTS_IMAGE}" docker compose "${COMPOSE_ARGS[@]}" ps)
             exit 1
           fi
 
