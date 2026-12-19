@@ -1,0 +1,139 @@
+name: Deploy airports-observatory
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-airports-observatory
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 30
+    env:
+      DEPLOY_COMPOSE_DIR: ${{ vars.DEPLOY_COMPOSE_DIR }}
+      DEPLOY_COMPOSE_PROJECT: ${{ vars.DEPLOY_COMPOSE_PROJECT }}
+      DEPLOY_COMPOSE_FILES: ${{ vars.DEPLOY_COMPOSE_FILES }}
+      DEPLOY_ENV_FILE: ${{ vars.DEPLOY_ENV_FILE }}
+      DEPLOY_AIRPORTS_IMAGE: ${{ vars.DEPLOY_AIRPORTS_IMAGE }}
+      DEPLOY_WEB_PORT: ${{ vars.DEPLOY_WEB_PORT }}
+      VIGORAI_SITE_DIR: ${{ vars.VIGORAI_SITE_DIR }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run syntax check and build vigorai-site
+        run: |
+          npm run check
+          npm run build:vigorai
+
+      - name: Detect live Compose stack, build image, and redeploy
+        run: |
+          set -euo pipefail
+
+          # Auto-discover running airports-observatory web container when vars are not explicitly set
+          WEB_CID="$(docker ps --filter 'label=com.docker.compose.service=web' --format '{{.ID}} {{.Image}} {{.Names}}' \
+            | awk '/airports|vpn/ {print $1; exit}')"
+
+          if [ -z "${DEPLOY_COMPOSE_PROJECT:-}" ] && [ -n "${WEB_CID:-}" ]; then
+            DEPLOY_COMPOSE_PROJECT="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "${WEB_CID}")"
+          fi
+          if [ -z "${DEPLOY_COMPOSE_DIR:-}" ] && [ -n "${WEB_CID:-}" ]; then
+            DEPLOY_COMPOSE_DIR="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "${WEB_CID}")"
+          fi
+          if [ -z "${DEPLOY_COMPOSE_FILES:-}" ] && [ -n "${WEB_CID:-}" ]; then
+            DEPLOY_COMPOSE_FILES="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "${WEB_CID}")"
+          fi
+          if [ -z "${DEPLOY_AIRPORTS_IMAGE:-}" ] && [ -n "${WEB_CID:-}" ]; then
+            DEPLOY_AIRPORTS_IMAGE="$(docker inspect -f '{{ .Config.Image }}' "${WEB_CID}")"
+          fi
+          if [ -z "${DEPLOY_WEB_PORT:-}" ] && [ -n "${WEB_CID:-}" ]; then
+            DEPLOY_WEB_PORT="$(docker port "${WEB_CID}" 8080/tcp 2>/dev/null | head -n 1 | awk -F: '{print $NF}')"
+          fi
+
+          AIRPORTS_IMAGE="${DEPLOY_AIRPORTS_IMAGE:-airports-observatory:local}"
+          WEB_PORT="${DEPLOY_WEB_PORT:-8081}"
+
+          if [ -z "${DEPLOY_COMPOSE_DIR:-}" ] || [ ! -d "${DEPLOY_COMPOSE_DIR}" ]; then
+            echo "::error::Cannot locate live Compose directory. Set Repository Variable DEPLOY_COMPOSE_DIR (e.g. /opt/airports-observatory/deploy-service)."
+            exit 1
+          fi
+
+          echo "==> Target image:   ${AIRPORTS_IMAGE}"
+          echo "==> Compose dir:    ${DEPLOY_COMPOSE_DIR}"
+          echo "==> Compose proj:   ${DEPLOY_COMPOSE_PROJECT:-<default>}"
+          echo "==> Compose files:  ${DEPLOY_COMPOSE_FILES:-compose.three-services.yaml,compose.public-gateway.yaml}"
+          echo "==> Web local port: ${WEB_PORT}"
+
+          echo "==> Building Docker image from commit ${GITHUB_SHA}..."
+          docker build \
+            --file deploy-service/Dockerfile \
+            --target collector-full \
+            --tag "${AIRPORTS_IMAGE}" \
+            .
+
+          # Build compose command args from detected or configured files
+          COMPOSE_ARGS=()
+          if [ -n "${DEPLOY_COMPOSE_PROJECT:-}" ]; then
+            COMPOSE_ARGS+=(-p "${DEPLOY_COMPOSE_PROJECT}")
+          fi
+          if [ -n "${DEPLOY_ENV_FILE:-}" ] && [ -f "${DEPLOY_ENV_FILE}" ]; then
+            COMPOSE_ARGS+=(--env-file "${DEPLOY_ENV_FILE}")
+          fi
+          FILES_CSV="${DEPLOY_COMPOSE_FILES:-compose.three-services.yaml,compose.public-gateway.yaml}"
+          IFS=',' read -r -a FILE_ARR <<< "${FILES_CSV}"
+          for f in "${FILE_ARR[@]}"; do
+            f="$(echo "$f" | xargs)"
+            [ -n "$f" ] && COMPOSE_ARGS+=(-f "$f")
+          done
+
+          echo "==> Recreating api, web, and collector containers (preserving volumes and secrets)..."
+          (
+            cd "${DEPLOY_COMPOSE_DIR}"
+            docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --force-recreate api web collector
+          )
+
+          echo "==> Waiting for local readiness on 127.0.0.1:${WEB_PORT}..."
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS -H "Host: vpn.vigorai.top" "http://127.0.0.1:${WEB_PORT}/ready" >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "${READY}" -ne 1 ]; then
+            echo "::error::Service did not become ready on 127.0.0.1:${WEB_PORT}/ready within 60s."
+            (cd "${DEPLOY_COMPOSE_DIR}" && docker compose "${COMPOSE_ARGS[@]}" ps)
+            exit 1
+          fi
+
+          curl -fsS -H "Host: vpn.vigorai.top" "http://127.0.0.1:${WEB_PORT}/api/stats" | head -c 400
+          echo ""
+          echo "==> airports-observatory deployment and health check succeeded."
+
+      - name: Sync vigorai-site static bundle (if configured on host)
+        run: |
+          set -euo pipefail
+          TARGET_DIR="${VIGORAI_SITE_DIR:-}"
+          if [ -z "${TARGET_DIR}" ] && [ -d "/srv/vigorai-site" ]; then
+            TARGET_DIR="/srv/vigorai-site"
+          fi
+          if [ -n "${TARGET_DIR}" ] && [ -d "${TARGET_DIR}" ]; then
+            echo "==> Syncing vigorai-site/dist/ -> ${TARGET_DIR}/"
+            if [ -w "${TARGET_DIR}" ]; then
+              rsync -a --delete vigorai-site/dist/ "${TARGET_DIR}/"
+            else
+              sudo rsync -a --delete vigorai-site/dist/ "${TARGET_DIR}/"
+            fi
+            echo "==> vigorai-site synced."
+          else
+            echo "==> Skipping vigorai-site sync (no target directory configured)."
+          fi
