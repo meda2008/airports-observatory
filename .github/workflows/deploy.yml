@@ -51,6 +51,9 @@ jobs:
           if [ -z "${DEPLOY_COMPOSE_FILES:-}" ] && [ -n "${WEB_CID:-}" ]; then
             DEPLOY_COMPOSE_FILES="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "${WEB_CID}")"
           fi
+          if [ -z "${DEPLOY_ENV_FILE:-}" ] && [ -n "${WEB_CID:-}" ]; then
+            DEPLOY_ENV_FILE="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.environment_file" }}' "${WEB_CID}" 2>/dev/null || true)"
+          fi
           if [ -z "${DEPLOY_AIRPORTS_IMAGE:-}" ] && [ -n "${WEB_CID:-}" ]; then
             DEPLOY_AIRPORTS_IMAGE="$(docker inspect -f '{{ .Config.Image }}' "${WEB_CID}")"
           fi
@@ -66,10 +69,39 @@ jobs:
             exit 1
           fi
 
+          # Auto-discover env file near compose dir / release dir if label was empty
+          if [ -z "${DEPLOY_ENV_FILE:-}" ] || [ ! -f "${DEPLOY_ENV_FILE}" ]; then
+            DEPLOY_ENV_FILE=""
+            for search_dir in \
+              "${DEPLOY_COMPOSE_DIR}" \
+              "$(dirname "${DEPLOY_COMPOSE_DIR}")" \
+              "$(dirname "$(dirname "${DEPLOY_COMPOSE_DIR}")")" \
+              "/opt/airports"; do
+              [ -d "${search_dir}" ] || continue
+              for cand in "${search_dir}/.env" "${search_dir}"/*.env; do
+                if [ -f "${cand}" ] && grep -q '^MEASUREMENT_PROXY_PORT=' "${cand}" 2>/dev/null; then
+                  DEPLOY_ENV_FILE="${cand}"
+                  break 2
+                fi
+              done
+            done
+          fi
+
+          # Fallback: read required interpolation vars from running collector container if no env file found
+          if [ -z "${DEPLOY_ENV_FILE:-}" ] && [ -n "${DEPLOY_COMPOSE_PROJECT:-}" ]; then
+            COL_CID="$(docker ps -q --filter "label=com.docker.compose.project=${DEPLOY_COMPOSE_PROJECT}" --filter 'label=com.docker.compose.service=collector' | head -n 1)"
+            if [ -n "${COL_CID:-}" ]; then
+              MEASUREMENT_PROXY_PORT="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${COL_CID}" | awk -F= '$1=="MEASUREMENT_PROXY_PORT"{print $2; exit}')"
+              WEBSITE_CREDENTIALS_FILE="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/run/secrets/website-credentials.json"}}{{.Source}}{{end}}{{end}}' "${COL_CID}")"
+              export MEASUREMENT_PROXY_PORT WEBSITE_CREDENTIALS_FILE
+            fi
+          fi
+
           echo "==> Target image:   ${AIRPORTS_IMAGE}"
           echo "==> Compose dir:    ${DEPLOY_COMPOSE_DIR}"
           echo "==> Compose proj:   ${DEPLOY_COMPOSE_PROJECT:-<default>}"
           echo "==> Compose files:  ${DEPLOY_COMPOSE_FILES:-compose.three-services.yaml,compose.public-gateway.yaml}"
+          echo "==> Env file:       ${DEPLOY_ENV_FILE:-<inline-detected>}"
           echo "==> Web local port: ${WEB_PORT}"
 
           echo "==> Building Docker image from commit ${GITHUB_SHA}..."
@@ -97,7 +129,7 @@ jobs:
           echo "==> Recreating api, web, and collector containers (preserving volumes and secrets)..."
           (
             cd "${DEPLOY_COMPOSE_DIR}"
-            docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --force-recreate api web collector
+            AIRPORTS_IMAGE="${AIRPORTS_IMAGE}" docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --force-recreate api web collector
           )
 
           echo "==> Waiting for local readiness on 127.0.0.1:${WEB_PORT}..."
