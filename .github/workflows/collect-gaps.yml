@@ -1,0 +1,142 @@
+name: Collect Catalog Gaps (D08 Read-Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      site_ids:
+        description: 'Optional comma-separated site IDs (e.g. A001,A006); leave empty to probe gap sites'
+        required: false
+        default: ''
+      limit:
+        description: 'Max sites to probe in this run (1-150)'
+        required: false
+        default: '40'
+      concurrency:
+        description: 'Concurrent site probes (1-8)'
+        required: false
+        default: '4'
+      browser:
+        description: 'Browser mode (auto or off)'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - off
+      budget_ms:
+        description: 'Per-site budget in ms (5000-60000)'
+        required: false
+        default: '25000'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collect-gaps-airports-observatory
+  cancel-in-progress: false
+
+jobs:
+  collect-gaps:
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run read-only gap probe in ephemeral collector-full container
+        env:
+          INPUT_SITE_IDS: ${{ inputs.site_ids }}
+          INPUT_LIMIT: ${{ inputs.limit }}
+          INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+          INPUT_BROWSER: ${{ inputs.browser }}
+          INPUT_BUDGET_MS: ${{ inputs.budget_ms }}
+          DEPLOY_AIRPORTS_IMAGE: ${{ vars.DEPLOY_AIRPORTS_IMAGE }}
+        run: |
+          set -euo pipefail
+          mkdir -p .gap-report
+
+          WEB_CID="$(docker ps --filter 'label=com.docker.compose.service=web' --format '{{.ID}} {{.Image}} {{.Names}}' \
+            | awk '/airports|vpn/ {print $1; exit}')"
+          if [ -z "${DEPLOY_AIRPORTS_IMAGE:-}" ] && [ -n "${WEB_CID:-}" ]; then
+            DEPLOY_AIRPORTS_IMAGE="$(docker inspect -f '{{ .Config.Image }}' "${WEB_CID}")"
+          fi
+          AIRPORTS_IMAGE="${DEPLOY_AIRPORTS_IMAGE:-airports-observatory:local}"
+
+          echo "==> Using image: ${AIRPORTS_IMAGE}"
+          ARGS=(
+            scripts/run-site-collectors.cjs
+            "--browser=${INPUT_BROWSER}"
+            "--limit=${INPUT_LIMIT}"
+            "--concurrency=${INPUT_CONCURRENCY}"
+            "--budget=${INPUT_BUDGET_MS}"
+            "--out=/work/.gap-report/d08-gap-report.json"
+          )
+          if [ -n "${INPUT_SITE_IDS:-}" ]; then
+            ARGS+=("--site=${INPUT_SITE_IDS}")
+          fi
+
+          docker run --rm --init \
+            --user "$(id -u):$(id -g)" \
+            --shm-size 1gb \
+            -e PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
+            -e NODE_PATH=/app/deploy-service/node_modules \
+            -e HOME=/tmp \
+            -v "${GITHUB_WORKSPACE}:/work" \
+            -w /work \
+            "${AIRPORTS_IMAGE}" \
+            node "${ARGS[@]}"
+
+      - name: Summarize D08 gap probe findings
+        if: always()
+        run: |
+          node - << 'EOF'
+          const fs = require('node:fs');
+          const file = '.gap-report/d08-gap-report.json';
+          if (!fs.existsSync(file)) {
+            console.log('No gap report generated.');
+            process.exit(0);
+          }
+          const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const s = r.summary || {};
+          const fieldCounts = {};
+          const matchedRows = [];
+          for (const item of r.results || []) {
+            for (const f of item.matchedFields || []) {
+              fieldCounts[f] = (fieldCounts[f] || 0) + 1;
+            }
+            if ((item.matchedFields || []).length > 0) {
+              matchedRows.push(item);
+            }
+          }
+          const lines = [
+            '## D08 Read-Only Gap Probe Summary',
+            '',
+            `- **Executed At**: \`${r.executedAt}\``,
+            `- **Browser**: \`${r.browserStatus}\``,
+            `- **Sites Probed**: ${s.configuredActive || 0} | **Observed**: ${s.observed || 0} | **Matched Sites**: ${s.matchedRecords || 0} | **Blocked**: ${s.blocked || 0} | **Total Hints**: ${s.totalHints || 0}`,
+            `- **Classifications**: \`${JSON.stringify(s.byClassification || {})}\``,
+            `- **Newly Matched Fields**: \`${JSON.stringify(fieldCounts)}\``,
+            ''
+          ];
+          if (matchedRows.length) {
+            lines.push('| Site | Name | Matched Fields | Hints | Strategy |');
+            lines.push('| :--- | :--- | :--- | ---: | :--- |');
+            for (const m of matchedRows.slice(0, 50)) {
+              lines.push(`| ${m.siteId} | ${m.name} | ${(m.matchedFields || []).join(', ')} | ${m.hintCount || 0} | ${(m.strategyUsed || []).join(', ')} |`);
+            }
+          }
+          const md = lines.join('\n') + '\n';
+          console.log(md);
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          }
+          EOF
+
+      - name: Upload D08 gap report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d08-gap-report-${{ github.run_id }}
+          path: .gap-report/d08-gap-report.json
+          if-no-files-found: ignore
+          retention-days: 14

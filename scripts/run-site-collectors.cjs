@@ -94,7 +94,7 @@ async function runSiteCollectors({
 
     const results = await runWithConcurrency(collectors, concurrency, async (collector) => {
       const gap = gapById.get(collector.siteId);
-      const missingFields = gap?.missing || null;
+      const missingFields = gap ? [...new Set([...(gap.missing || []), ...(gap.secondaryMissing || [])])] : null;
       return collector.collect({missingFields, jobBudgetMs});
     });
 
@@ -141,12 +141,14 @@ async function main(argv = process.argv.slice(2)) {
   const limit = limitArg ? Math.max(1, Math.min(300, Number(limitArg.split('=')[1]) || 100)) : 100;
   const concArg = argv.find((a) => a.startsWith('--concurrency='));
   const concurrency = concArg ? Math.max(1, Math.min(10, Number(concArg.split('=')[1]) || 6)) : 6;
+  const budgetArg = argv.find((a) => a.startsWith('--budget='));
+  const jobBudgetMs = budgetArg ? Math.max(5000, Math.min(60000, Number(budgetArg.split('=')[1]) || 30000)) : 30000;
   const browserArg = argv.find((a) => a.startsWith('--browser='));
   const browserMode = browserArg ? browserArg.split('=')[1] : 'auto';
   const outArg = argv.find((a) => a.startsWith('--out='));
   const outFile = outArg ? outArg.split('=')[1] : null;
 
-  const report = await runSiteCollectors({siteIds, missingOnly, limit, concurrency, browserMode, outFile});
+  const report = await runSiteCollectors({siteIds, missingOnly, limit, concurrency, browserMode, jobBudgetMs, outFile});
   console.log(JSON.stringify({
     executedAt: report.executedAt,
     snapshotId: report.snapshotId,
