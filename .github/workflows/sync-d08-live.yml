@@ -1,0 +1,105 @@
+name: Sync D08 Verified Public Evidence to Live DB
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run only (inspect what would be synced without writing to SQLite)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-d08-live-airports-observatory
+  cancel-in-progress: false
+
+jobs:
+  sync-live:
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync missing D08 verified public evidence into live production SQLite
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          API_CID="$(docker ps --filter 'label=com.docker.compose.project=airports-oracle' --filter 'label=com.docker.compose.service=api' -q | head -n 1)"
+          if [ -z "${API_CID:-}" ]; then
+            API_CID="$(docker ps --filter 'label=com.docker.compose.service=api' --format '{{.ID}} {{.Image}} {{.Names}}' \
+              | awk '/airports|vpn/ {print $1; exit}')"
+          fi
+          if [ -z "${API_CID:-}" ]; then
+            echo "::error::Cannot locate running airports-observatory api container."
+            exit 1
+          fi
+
+          API_NAME="$(docker inspect -f '{{.Name}}' "${API_CID}" | sed 's|^/||')"
+          echo "==> Target API container: ${API_NAME} (${API_CID})"
+
+          docker exec -i "${API_CID}" sh -c 'cat > /tmp/sync-d08.cjs' < scripts/sync-d08-public-evidence.cjs
+          cleanup() {
+            docker exec "${API_CID}" rm -f /tmp/sync-d08.cjs >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          ARGS=()
+          if [ "${DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+
+          RESULT_JSON="$(docker exec "${API_CID}" node /tmp/sync-d08.cjs "${ARGS[@]}")"
+          echo "${RESULT_JSON}"
+
+          node - "${RESULT_JSON}" << 'EOF'
+          const fs = require('node:fs');
+          const res = JSON.parse(process.argv[2]);
+          const lines = [
+            '## D08 Live Production Sync Summary',
+            '',
+            `- **Status**: \`${res.status}\``,
+            `- **Backup**: \`${res.backupFile || 'n/a (dry-run)'}\``,
+            `- **Applied**: ${res.appliedCount} | **Skipped**: ${res.skippedCount}`,
+            `- **Sources**: ${res.beforeCoverage?.counts?.sources} -> ${res.afterCoverage?.counts?.sources}`,
+            `- **Compatibility Missing**: ${res.beforeCoverage?.compatibility?.missing} -> ${res.afterCoverage?.compatibility?.missing}`,
+            `- **Privacy Missing**: ${res.beforeCoverage?.privacy?.missing} -> ${res.afterCoverage?.privacy?.missing}`,
+            `- **Promotions Missing**: ${res.beforeCoverage?.promotions?.missing} -> ${res.afterCoverage?.promotions?.missing}`,
+            ''
+          ];
+          if (res.applied?.length) {
+            lines.push('### Applied');
+            for (const a of res.applied) {
+              lines.push(`- \`${a.siteId}\` \`${a.field}\`${a.evidenceId ? ` (evidence=${a.evidenceId}, rev=${a.revision})` : ' (dry-run)'}`);
+            }
+            lines.push('');
+          }
+          if (res.skipped?.length) {
+            lines.push('### Skipped (Preserved Existing Live Data)');
+            for (const s of res.skipped) {
+              lines.push(`- \`${s.siteId}\` \`${s.field}\`: ${s.reason}${s.existingStatus ? ` (${s.existingStatus})` : ''}`);
+            }
+          }
+          const md = lines.join('\n') + '\n';
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          }
+          EOF
+
+      - name: Verify live production API stats
+        run: |
+          set -euo pipefail
+          curl -fsSL https://vpn.vigorai.top/api/stats | node -e "
+            const d = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+            console.log(JSON.stringify({
+              counts: d.counts,
+              compatibility: d.coverage?.compatibility,
+              privacy: d.coverage?.privacy,
+              promotions: d.coverage?.promotions
+            }, null, 2));
+          "
