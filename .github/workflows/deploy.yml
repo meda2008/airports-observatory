@@ -169,3 +169,9 @@ jobs:
           else
             echo "==> Skipping vigorai-site sync (no target directory configured)."
           fi
+
+      - name: Prune unused Docker images and old build cache
+        if: always()
+        run: |
+          docker image prune -f || true
+          docker builder prune -f --filter "until=24h" || true

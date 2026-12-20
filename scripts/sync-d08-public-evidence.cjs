@@ -2,7 +2,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
 const repoRoot = fs.existsSync(path.join(__dirname, '../deploy-service/store.cjs')) ? path.resolve(__dirname, '..') : '/app';
 const { createStore } = require(path.join(repoRoot, 'deploy-service/store.cjs'));
 const { openCatalogDb } = require(path.join(repoRoot, 'deploy-service/catalog-db.cjs'));
@@ -246,23 +245,28 @@ function syncD08ToLiveDb({ filename, backupDir = null, reviewer = 'd08-oci-publi
     throw new Error(`SQLite database not found: ${filename}`);
   }
 
-  let backupFile = null;
-  if (!dryRun && backupDir) {
-    fs.mkdirSync(backupDir, { recursive: true });
-    backupFile = path.join(backupDir, `before-d08-sync-${Date.now()}.sqlite`);
-    const backupDb = new DatabaseSync(filename);
-    try {
-      backupDb.exec(`VACUUM INTO '${backupFile.replaceAll("'", "''")}'`);
-    } finally {
-      backupDb.close();
-    }
-  }
-
   const store = createStore({ filename });
   const catalog = openCatalogDb({ filename, store, allowRetainedInputs: false });
 
   try {
     const beforeStats = catalog.stats();
+    let backupFile = null;
+    if (!dryRun && backupDir) {
+      fs.mkdirSync(backupDir, { recursive: true });
+      backupFile = path.join(backupDir, `before-d08-sync-${Date.now()}.json`);
+      const preChangeSites = {};
+      for (const entry of VERIFIED_D08_ENTRIES) {
+        if (!preChangeSites[entry.siteId]) {
+          preChangeSites[entry.siteId] = store.getSite(entry.siteId) || null;
+        }
+      }
+      fs.writeFileSync(backupFile, JSON.stringify({
+        createdAt: new Date().toISOString(),
+        sourceDb: filename,
+        beforeCounts: beforeStats.counts,
+        sites: preChangeSites
+      }, null, 2));
+    }
     const applied = [];
     const skipped = [];
 
