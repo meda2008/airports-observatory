@@ -270,6 +270,123 @@ ${cards}
     </section>`;
 }
 
+function buildEditorialVerificationReview({
+  name,
+  asOf,
+  origin,
+  summarySentence,
+  plans,
+  validPricedPlans,
+  minPriceLabel,
+  payText,
+  refText,
+  disp,
+  deviceValues,
+  deviceSummary
+}) {
+  const hasVal = (v) => Boolean(v && v !== '无');
+  const checks = [
+    {
+      ok: validPricedPlans.length > 0,
+      pos: `已核验 ${plans.length} 款公开套餐（最低 ${minPriceLabel}）`,
+      neg: '暂缺可比价的公开套餐报价'
+    },
+    {
+      ok: hasVal(payText),
+      pos: `公开支持支付方式：${payText}`,
+      neg: '暂未核实公开支付方式'
+    },
+    {
+      ok: hasVal(refText),
+      pos: `已披露退款条件：${refText}`,
+      neg: '暂未公开明确退款政策'
+    },
+    {
+      ok: hasVal(disp.operatingHistory),
+      pos: `可追溯运营历史：${disp.operatingHistory}`,
+      neg: '暂缺可追溯运营历史记录'
+    },
+    {
+      ok: hasVal(disp.compatibility) || deviceValues.length > 0,
+      pos: `设备与客户端信息已披露（${deviceSummary}）`,
+      neg: '暂未明确标注客户端兼容或设备数限制'
+    },
+    {
+      ok: hasVal(disp.privacy),
+      pos: '已披露公开隐私或 Cookie 声明',
+      neg: '暂缺公开隐私与日志声明'
+    },
+    {
+      ok: hasVal(disp.speed),
+      pos: `已收录测速记录：${disp.speed}`,
+      neg: '暂缺独立测速记录'
+    },
+    {
+      ok: hasVal(disp.stability),
+      pos: `已收录稳定性评估：${disp.stability}`,
+      neg: '暂缺长期稳定性观测'
+    }
+  ];
+
+  const totalDimensions = checks.length;
+  const verifiedCount = checks.filter((c) => c.ok).length;
+  const ratingValue = Number((1 + (verifiedCount / totalDimensions) * 4).toFixed(1));
+  const positiveNotes = checks.filter((c) => c.ok).map((c) => c.pos).slice(0, 4);
+  const negativeNotes = checks.filter((c) => !c.ok).map((c) => c.neg).slice(0, 4);
+
+  const review = {
+    '@type': 'Review',
+    name: `${name} 公开信息核验评估`,
+    author: {
+      '@type': 'Organization',
+      name: '航向 · Airports Observatory',
+      url: `${origin}/methodology`
+    },
+    datePublished: asOf,
+    reviewBody: `${summarySentence}（航向公开信息核验评分 ${ratingValue.toFixed(1)}/5.0，已核验 ${verifiedCount}/${totalDimensions} 项公开维度。）`,
+    reviewRating: {
+      '@type': 'Rating',
+      ratingValue,
+      bestRating: 5,
+      worstRating: 1
+    },
+    ...(positiveNotes.length
+      ? {
+          positiveNotes: {
+            '@type': 'ItemList',
+            itemListElement: positiveNotes.map((text, idx) => ({
+              '@type': 'ListItem',
+              position: idx + 1,
+              name: text
+            }))
+          }
+        }
+      : {}),
+    ...(negativeNotes.length
+      ? {
+          negativeNotes: {
+            '@type': 'ItemList',
+            itemListElement: negativeNotes.map((text, idx) => ({
+              '@type': 'ListItem',
+              position: idx + 1,
+              name: text
+            }))
+          }
+        }
+      : {})
+  };
+
+  const aggregateRating = {
+    '@type': 'AggregateRating',
+    ratingValue,
+    bestRating: 5,
+    worstRating: 1,
+    reviewCount: 1
+  };
+
+  return { verifiedCount, totalDimensions, ratingValue, review, aggregateRating };
+}
+
 function renderAirportPage({record, catalogItems = [], link, origin, evidenceAsOf}) {
   const id = record.id;
   const name = record.name || '未命名机场';
@@ -315,6 +432,21 @@ function renderAirportPage({record, catalogItems = [], link, origin, evidenceAsO
       url: canonicalUrl
     }));
 
+  const editorial = buildEditorialVerificationReview({
+    name,
+    asOf,
+    origin,
+    summarySentence,
+    plans,
+    validPricedPlans,
+    minPriceLabel,
+    payText,
+    refText,
+    disp,
+    deviceValues,
+    deviceSummary
+  });
+
   const productLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -322,6 +454,8 @@ function renderAirportPage({record, catalogItems = [], link, origin, evidenceAsO
     sku: id,
     description: summarySentence,
     url: canonicalUrl,
+    review: editorial.review,
+    aggregateRating: editorial.aggregateRating,
     ...(offers.length
       ? {
           offers: {
@@ -480,6 +614,7 @@ ${renderPlanRows(otherPlans)}
       <div class="key-fact"><h2>运营历史</h2><p>${escapeHtml(disp.operatingHistory || '无')}</p></div>
       <div class="key-fact"><h2>支付方式</h2><p>${escapeHtml(payText)}</p></div>
       <div class="key-fact"><h2>退款条件</h2><p>${escapeHtml(refText)}</p></div>
+      <div class="key-fact"><h2>信息核验评分</h2><p>${editorial.ratingValue.toFixed(1)} / 5.0（已核验 ${editorial.verifiedCount}/${editorial.totalDimensions} 项公开维度）</p></div>
     </section>
 ${renderAnswerBricksHtml(airportAnswerBricks, `${name} 核心结论`)}
     <section class="plans-section">
