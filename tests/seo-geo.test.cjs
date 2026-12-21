@@ -93,6 +93,10 @@ test('SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt, /airports/:id, 
   assert.ok(airportHtml.includes('property="og:title"'));
   assert.ok(airportHtml.includes('application/ld+json'));
   assert.ok(airportHtml.includes('"@type":"Product"'));
+  assert.ok(airportHtml.includes('"@type":"Review"'));
+  assert.ok(airportHtml.includes('"@type":"AggregateRating"'));
+  assert.ok(airportHtml.includes('"reviewCount":1'));
+  assert.ok(airportHtml.includes('信息核验评分'));
   assert.ok(airportHtml.includes('"@type":"FAQPage"'));
   assert.ok(airportHtml.includes('"@type":"BreadcrumbList"'));
   assert.ok(airportHtml.includes('怎么样？'));
