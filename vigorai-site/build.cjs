@@ -49,7 +49,8 @@ function layout({title, description, canonical, ogType = 'website', currentNav =
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 22l7-14 7 14-7-4-7 4z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   <link rel="canonical" href="${esc(canonical)}">
@@ -430,7 +431,27 @@ ${sp.body}
     fs.writeFileSync(path.join(dist, `${sp.slug}.html`), html, 'utf8');
   }
 
-  // 5. ads.txt, robots.txt, IndexNow key, sitemap.xml, rss.xml
+  // 5. ads.txt, robots.txt, favicon.svg, favicon.ico, llms.txt, IndexNow key, sitemap.xml, rss.xml
+  fs.writeFileSync(path.join(dist, 'favicon.svg'), "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect width=\"32\" height=\"32\" rx=\"8\" fill=\"#2563eb\"/><path d=\"M9 22l7-14 7 14-7-4-7 4z\" fill=\"#fff\"/></svg>\n", 'utf8');
+  fs.writeFileSync(path.join(dist, 'favicon.ico'), Buffer.from('AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQAAAAIAAAAAEAIAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAA62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf8AAAAA62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX//////////////////////+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml///////////////////////rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/////////////////////////////////+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/////////////////////////////////rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/////////////////rYyX/62Ml/////////////////+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/////////////////62Ml/+tjJf/////////////////rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/////////////////62Ml/+tjJf/rYyX/62Ml/////////////////+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/////////////////+tjJf/rYyX/62Ml/+tjJf/////////////////rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf8AAAAA62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==', 'base64'));
+  const llmsTxt = [
+    `# ${SITE_NAME}`,
+    '',
+    '> 原创 AI 工程、网络协议、Linux 自托管与 Web 性能实战技术专栏。',
+    '',
+    `- 更新时间: ${today}`,
+    `- 站点地址: ${ORIGIN}/`,
+    `- RSS 订阅: ${ORIGIN}/rss.xml`,
+    `- 站点地图: ${ORIGIN}/sitemap.xml`,
+    '- 关联子站（航向 · 机场公开标价核验目录）: https://vpn.vigorai.top/llms.txt',
+    '',
+    '## 技术栏目',
+    ...CATEGORIES.map((c) => `- [${c.name}](${ORIGIN}/category/${c.slug}.html): ${c.desc}`),
+    '',
+    '## 精选文章',
+    ...posts.map((p) => `- [${p.title}](${ORIGIN}/posts/${p.slug}.html) (${p.date})`)
+  ].join('\n') + '\n';
+  fs.writeFileSync(path.join(dist, 'llms.txt'), llmsTxt, 'utf8');
   fs.writeFileSync(path.join(dist, 'ads.txt'), `google.com, ${ADSENSE_PUB}, DIRECT, f08c47fec0942fa0\n`, 'utf8');
   fs.writeFileSync(path.join(dist, `${INDEXNOW_KEY}.txt`), `${INDEXNOW_KEY}\n`, 'utf8');
   fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`, 'utf8');

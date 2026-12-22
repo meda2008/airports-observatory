@@ -27,7 +27,7 @@ jobs:
       VIGORAI_SITE_DIR: ${{ vars.VIGORAI_SITE_DIR }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run syntax check and build vigorai-site
         run: |
@@ -155,8 +155,13 @@ jobs:
         run: |
           set -euo pipefail
           TARGET_DIR="${VIGORAI_SITE_DIR:-}"
-          if [ -z "${TARGET_DIR}" ] && [ -d "/srv/vigorai-site" ]; then
-            TARGET_DIR="/srv/vigorai-site"
+          if [ -z "${TARGET_DIR}" ]; then
+            for cand in /srv/vigorai-site /var/www/vigorai-site /srv/vigorai.top /var/www/vigorai.top; do
+              if [ -d "${cand}" ]; then
+                TARGET_DIR="${cand}"
+                break
+              fi
+            done
           fi
           if [ -n "${TARGET_DIR}" ] && [ -d "${TARGET_DIR}" ]; then
             echo "==> Syncing vigorai-site/dist/ -> ${TARGET_DIR}/"
