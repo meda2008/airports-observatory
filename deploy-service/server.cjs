@@ -351,6 +351,19 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     if(!lim.allowed){res.setHeader('Retry-After',String(lim.retryAfterSec));return send(res,429,{error:'请求过于频繁，请稍后再试'});}
     if(useAdSenseCsp&&!route.startsWith('/go/')&&!route.endsWith('.xml')&&!route.endsWith('.txt'))res.setHeader('Content-Security-Policy',ADSENSE_PUBLIC_CSP);
    }
+   const liveEvidenceAsOf=(base)=>catalogDb?.publication()?.sourceAsOf||catalogDb?.publication()?.importedAt||base.evidenceAsOf;
+   if(route==='/favicon.ico'){
+    const ico=Buffer.from('AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQAAAAIAAAAAEAIAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAA62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf8AAAAA62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX//////////////////////+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml///////////////////////rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/////////////////////////////////+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/////////////////////////////////rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/////////////////rYyX/62Ml/////////////////+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/////////////////62Ml/+tjJf/////////////////rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/////////////////62Ml/+tjJf/rYyX/62Ml/////////////////+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/////////////////+tjJf/rYyX/62Ml/+tjJf/////////////////rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf8AAAAA62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf/rYyX/62Ml/+tjJf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==','base64');
+    res.writeHead(200,{'Content-Type':'image/x-icon','Content-Length':ico.length,'Cache-Control':'public, max-age=86400'});
+    res.end(req.method==='HEAD'?undefined:ico);
+    return;
+   }
+   if(route==='/favicon.svg'){
+    const svg="<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect width=\"32\" height=\"32\" rx=\"8\" fill=\"#2563eb\"/><path d=\"M9 22l7-14 7 14-7-4-7 4z\" fill=\"#fff\"/></svg>\n";
+    res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=86400'});
+    res.end(req.method==='HEAD'?undefined:svg);
+    return;
+   }
    if(route==='/robots.txt'){
     const seo=require('./seo-geo.cjs');
     res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
@@ -376,13 +389,13 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const base=serviceProvider();
     const items=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
     res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
-    res.end(req.method==='HEAD'?undefined:seo.renderLlmsTxt({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:base.evidenceAsOf}));
+    res.end(req.method==='HEAD'?undefined:seo.renderLlmsTxt({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:liveEvidenceAsOf(base)}));
     return;
    }
    if(route==='/methodology'||route==='/methodology/'){
     const seo=require('./seo-geo.cjs'),base=serviceProvider();
     const items=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
-    const html=seo.renderMethodologyPage({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:base.evidenceAsOf});
+    const html=seo.renderMethodologyPage({origin:seo.requestOrigin(req, undefined, secureRequest(req)),items:items||[],evidenceAsOf:liveEvidenceAsOf(base)});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
@@ -390,7 +403,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
    if(route==='/privacy'||route==='/privacy/'||route==='/terms'||route==='/terms/'||route==='/contact'||route==='/contact/'){
     const seo=require('./seo-geo.cjs'),base=serviceProvider();
     const pageKey=route.replace(/^\/|\/$/g,'');
-    const html=seo.renderCompliancePage({page:pageKey,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    const html=seo.renderCompliancePage({page:pageKey,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:liveEvidenceAsOf(base)});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
@@ -412,14 +425,14 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     if(!record)return send(res,404,{error:'记录不存在'});
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     const outboundRec={...record,officialUrl:record.officialUrl||record.website?.url||record.coreInfo?.website?.url};const link=require('../lib/needs-search.cjs').outbound(outboundRec,verifiedReferralLinks);
-    const html=seo.renderAirportPage({record:{...record,pricing:record.pricing||record.coreInfo?.pricing,payment:record.payment||record.coreInfo?.payment,refund:record.refund||record.coreInfo?.refund,website:record.website||record.coreInfo?.website},catalogItems,link,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    const html=seo.renderAirportPage({record:{...record,pricing:record.pricing||record.coreInfo?.pricing,payment:record.payment||record.coreInfo?.payment,refund:record.refund||record.coreInfo?.refund,website:record.website||record.coreInfo?.website},catalogItems,link,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:liveEvidenceAsOf(base)});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
    }
    if(route==='/guides'||route==='/guides/'){
     const seo=require('./seo-geo.cjs'),base=serviceProvider();
-    const html=seo.renderGuidesIndexPage({origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    const html=seo.renderGuidesIndexPage({origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:liveEvidenceAsOf(base)});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
@@ -431,7 +444,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     const engine=catalogSearch||makeNeedsSearch(base);
     const catalogItems=catalogDb?.publication()?catalogDb.searchExport().catalog:base.rawExport().catalog;
-    const html=seo.renderGuidePage({slug,searchEngine:{search:q=>engine.search(q,verifiedReferralLinks)},catalogItems,outboundFn:require('../lib/needs-search.cjs').outbound,verifiedReferralLinks,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:base.evidenceAsOf});
+    const html=seo.renderGuidePage({slug,searchEngine:{search:q=>engine.search(q,verifiedReferralLinks)},catalogItems,outboundFn:require('../lib/needs-search.cjs').outbound,verifiedReferralLinks,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:liveEvidenceAsOf(base)});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
@@ -480,7 +493,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     if(catalogDb?.search)return send(res,200,publicSearch(catalogDb.search(query)));
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     if(catalogSearch)return send(res,200,publicSearch(catalogSearch.search(query,verifiedReferralLinks)));
-    const base=serviceProvider(),service={evidenceAsOf:base.evidenceAsOf,rawExport(){const data=base.rawExport();const sites=store?.listSites?.()||[],changes=store?.listChanges?.()||[],proposals=store?.listProposals?.()||[];return {...data,catalog:data.catalog.filter(record=>!sites.length||sites.some(s=>(s.catalogId||s.recordId||s.id)===record.id)).map(record=>{const site=sites.find(s=>(s.catalogId||s.recordId||s.id)===record.id);if(!site)return record;const valid=require('../scripts/export-current-inventory.cjs').overlay(record,site,{changes:changes.map(c=>({...c,site_id:c.siteId,proposal_id:c.proposalId})),proposals:proposals.map(p=>({...p,site_id:p.siteId,expected_revision:p.expectedRevision,reviewed_at:p.reviewedAt}))});return{...record,coreInfo:valid.coreInfo};})};}};
+    const base=serviceProvider(),service={evidenceAsOf:liveEvidenceAsOf(base),rawExport(){const data=base.rawExport();const sites=store?.listSites?.()||[],changes=store?.listChanges?.()||[],proposals=store?.listProposals?.()||[];return {...data,catalog:data.catalog.filter(record=>!sites.length||sites.some(s=>(s.catalogId||s.recordId||s.id)===record.id)).map(record=>{const site=sites.find(s=>(s.catalogId||s.recordId||s.id)===record.id);if(!site)return record;const valid=require('../scripts/export-current-inventory.cjs').overlay(record,site,{changes:changes.map(c=>({...c,site_id:c.siteId,proposal_id:c.proposalId})),proposals:proposals.map(p=>({...p,site_id:p.siteId,expected_revision:p.expectedRevision,reviewed_at:p.reviewedAt}))});return{...record,coreInfo:valid.coreInfo};})};}};
     return send(res,200,publicSearch(makeNeedsSearch(service).search(query,verifiedReferralLinks)));
    }
    if(route==='/api/changes'){

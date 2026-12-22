@@ -84,6 +84,10 @@ test('SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt, /airports/:id, 
     assert.ok(llms.includes(`/guides/${slug}`), `Missing /guides/${slug} in llms.txt`);
   }
   assert.ok(llms.includes('/airports/A001'));
+  const icoRes = await fetch(`${webUrl}/favicon.ico`);
+  assert.equal(icoRes.status, 200);
+  const svgRes = await fetch(`${webUrl}/favicon.svg`);
+  assert.equal(svgRes.status, 200);
 
   // 4. SSR airport page /airports/A001 + 404 on unknown
   const airportRes = await fetch(`${webUrl}/airports/A001`);

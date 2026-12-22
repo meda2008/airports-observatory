@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run read-only gap probe in ephemeral collector-full container
         env:
@@ -134,7 +134,7 @@ jobs:
 
       - name: Upload D08 gap report artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: d08-gap-report-${{ github.run_id }}
           path: .gap-report/d08-gap-report.json
