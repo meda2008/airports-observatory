@@ -1,5 +1,6 @@
 'use strict';
 const {buildConciseDisplay, normalizePaymentMethods, normalizeRefundDisplay, normalizeQuotaDisplay, normalizePeriodDisplay} = require('../lib/concise-display.cjs');
+const {extractCapabilities} = require('../lib/capability-tags.cjs');
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -175,7 +176,7 @@ ${adsenseBlock ? `${adsenseBlock}
       <div class="footer-brand">
         <span class="brand-title">航向</span>
         <p>价格与条款以各站点实际结算页为准；部分入口含已披露的用户推荐链接。</p>
-        <p><a href="/guides">全部选购专题</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-10-cny">10元内</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/under-50-cny">50元内</a> · <a href="/guides/high-traffic">大流量</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/multi-device">多设备</a> · <a href="/guides/alipay">支付宝</a> · <a href="/guides/wechat">微信支付</a> · <a href="/guides/usdt">USDT</a> · <a href="/guides/refund">退款政策</a> · <a href="/methodology">数据口径</a> · <a href="/privacy">隐私政策</a> · <a href="/terms">免责声明</a> · <a href="/contact">联系我们</a></p>
+        <p><a href="/guides">全部选购专题</a> · <a href="/guides/native-ip">原生/家宽IP</a> · <a href="/guides/ai-unlock">AI/ChatGPT解锁</a> · <a href="/guides/iepl">IEPL专线</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-10-cny">10元内</a> · <a href="/guides/under-20-cny">20元内</a> · <a href="/guides/under-50-cny">50元内</a> · <a href="/guides/high-traffic">大流量</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/multi-device">多设备</a> · <a href="/guides/alipay">支付宝</a> · <a href="/guides/wechat">微信支付</a> · <a href="/guides/usdt">USDT</a> · <a href="/guides/refund">退款政策</a> · <a href="/methodology">数据口径</a> · <a href="/privacy">隐私政策</a> · <a href="/terms">免责声明</a> · <a href="/contact">联系我们</a></p>
       </div>
       ${renderSocialLinksHtml()}
     </div>
@@ -614,6 +615,12 @@ ${renderPlanRows(otherPlans)}
       <div class="key-fact"><h2>运营历史</h2><p>${escapeHtml(disp.operatingHistory || '无')}</p></div>
       <div class="key-fact"><h2>支付方式</h2><p>${escapeHtml(payText)}</p></div>
       <div class="key-fact"><h2>退款条件</h2><p>${escapeHtml(refText)}</p></div>
+      <div class="key-fact"><h2>IP / 线路 / 解锁</h2><p>${(() => {
+        const caps = extractCapabilities(record);
+        return caps.labels.length
+          ? `${caps.labels.map((l) => escapeHtml(l.label)).join(' · ')} <small class="muted">（${escapeHtml(caps.sourceBadge)}）</small>`
+          : '未明确标明（以官网最新说明为准）';
+      })()}</p></div>
       <div class="key-fact"><h2>信息核验评分</h2><p>${editorial.ratingValue.toFixed(1)} / 5.0（已核验 ${editorial.verifiedCount}/${editorial.totalDimensions} 项公开维度）</p></div>
     </section>
 ${renderAnswerBricksHtml(airportAnswerBricks, `${name} 核心结论`)}
@@ -636,6 +643,30 @@ ${renderGuideLinksNav()}`;
 }
 
 const GUIDES = {
+  'native-ip': {
+    slug: 'native-ip',
+    shortLabel: '原生/家宽IP',
+    title: '原生 IP / 住宅家宽 / 独享静态 IP 机场推荐与比价榜单',
+    description: '汇总公开宣称提供原生 IP、住宅/家宽 ISP 或独享静态 IP 节点的已核验机场套餐，适合 ChatGPT/Claude 防降智、TikTok 与跨境业务场景，跨币种折算人民币排序。',
+    mode: 'search',
+    query: {view: 'plans', currency: 'ALL', ipType: 'any_clean', criterion: 'cheap', page: '1'}
+  },
+  'ai-unlock': {
+    slug: 'ai-unlock',
+    shortLabel: 'AI/ChatGPT解锁',
+    title: '支持 ChatGPT / Claude / AI 工具稳定解锁的机场套餐对比',
+    description: '筛选公开说明支持 OpenAI ChatGPT、Claude 或 Gemini 等 AI 服务解锁的已核验机场套餐，透明对比月均价、流量额度与支付退款条款。',
+    mode: 'search',
+    query: {view: 'plans', currency: 'ALL', unlock: 'ai', criterion: 'cheap', page: '1'}
+  },
+  iepl: {
+    slug: 'iepl',
+    shortLabel: 'IEPL专线',
+    title: 'IEPL / IPLC 跨境专线高稳定机场套餐汇总与比价',
+    description: '精选公开标注采用 IEPL / IPLC 跨境内网专线的已核验机场套餐，重点服务晚高峰低延迟办公、远程开发与 4K 流媒体需求。',
+    mode: 'search',
+    query: {view: 'plans', currency: 'ALL', lineType: 'iepl', criterion: 'cheap', page: '1'}
+  },
   'under-10-cny': {
     slug: 'under-10-cny',
     shortLabel: '10元内入门',

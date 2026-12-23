@@ -738,6 +738,17 @@ function offerRow(item, currency) {
   const identity = el('div', null, 'offer-identity');
   const link = offerDetailLink(item, 'offer-name');
   identity.append(link, el('p', [conciseText(item.plan?.name), item.display?.quota && item.display.quota !== '无' ? item.display.quota : conciseText(item.plan?.quota)].filter(Boolean).join(' · ') || '流量无'));
+  const capLabels = Array.isArray(item.capabilities?.labels) ? item.capabilities.labels.slice(0, 3) : [];
+  if (capLabels.length) {
+    const tagRow = el('div', null, 'cap-tags');
+    const basisNote = item.capabilities?.sourceBadge === '含实测记录' ? '含部分实测及公开信息' : '依据官网公开宣称整理';
+    for (const tag of capLabels) {
+      const span = el('span', tag.label, `cap-tag cap-tag--${tag.group || 'ip'}`);
+      span.title = basisNote;
+      tagRow.append(span);
+    }
+    identity.append(tagRow);
+  }
   const showMonthly = price.monthly !== '暂无数据' && (item.comparison?.months !== 1 || price.converted);
   const periodNote = showMonthly ? `${price.period} · 月均 ${price.monthly}` : price.period;
   const total = offerMetric('套餐总价', price.original, periodNote);
@@ -1479,8 +1490,46 @@ for (const chip of $$('[data-payment]')) {
     }
   });
 }
+const SCENARIO_PRESETS = {
+  residential: {ipType: 'residential', unlock: '', lineType: '', criterion: 'cheap'},
+  'ai-clean': {ipType: 'any_clean', unlock: 'ai', lineType: '', criterion: 'cheap'},
+  'tiktok-clean': {ipType: 'any_clean', unlock: 'tiktok', lineType: '', criterion: 'cheap'},
+  iepl: {ipType: '', unlock: '', lineType: 'iepl', criterion: 'cheap'}
+};
+function clearScenarioChips() {
+  for (const b of $$('[data-scenario]')) b.setAttribute('aria-pressed', 'false');
+}
+for (const chip of $$('[data-scenario]')) {
+  chip.addEventListener('click', () => {
+    const key = chip.getAttribute('data-scenario') || '';
+    const cfg = SCENARIO_PRESETS[key];
+    if (!cfg) return;
+    const wasActive = chip.getAttribute('aria-pressed') === 'true';
+    clearScenarioChips();
+    const setVal = (name, val) => { const f = $(`#search [name="${name}"]`); if (f) f.value = val; };
+    setVal('needs', '');
+    if (wasActive) {
+      setVal('ipType', ''); setVal('unlock', ''); setVal('lineType', '');
+    } else {
+      chip.setAttribute('aria-pressed', 'true');
+      setVal('ipType', cfg.ipType);
+      setVal('unlock', cfg.unlock);
+      setVal('lineType', cfg.lineType);
+      setVal('criterion', cfg.criterion);
+      setVal('currency', 'ALL');
+      setVal('maxMonthly', '');
+    }
+    search();
+  });
+}
+for (const name of ['ipType', 'unlock', 'lineType']) {
+  $(`#search [name="${name}"]`)?.addEventListener('change', () => { clearScenarioChips(); search(); });
+}
+$('#search-reset')?.addEventListener('click', () => { clearScenarioChips(); });
 for (const chip of $$('[data-preset-needs]')) {
   chip.addEventListener('click', () => {
+    clearScenarioChips();
+    for (const n of ['ipType', 'unlock', 'lineType']) { const f = $(`#search [name="${n}"]`); if (f) f.value = ''; }
     const needsInput = $('#search [name="needs"]');
     const criterionSelect = $('#search [name="criterion"]');
     const currencySelect = $('#search [name="currency"]');

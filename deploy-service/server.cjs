@@ -26,7 +26,7 @@ function publicFacts(document={}){
  if(core.payment?.statementObservations){out.payment.summary=safeText(core.payment.summary);out.payment.reason=safeText(core.payment.reason);out.payment.statementObservations=core.payment.statementObservations.map(o=>Object.fromEntries(Object.entries(pick(o,['methods','quote','observedAt','pageUpdatedAt','sourceUrl','sourceIds','evidenceLevel','checkoutObserved'])).map(([k,v])=>[k,safeText(v)])));}
  return safeFactUrls(out);
 }
-function publicSearch(data){return {...pick(data,['criterion','currency','maxMonthly','status','excludedCount','evidenceAsOf','limitations','reason','total','page','pages','snapshotId']),items:data.items.map(i=>({...pick(i,['id','name','comparison','unitPrices','matchingPlanCount','planKey','paymentSummary','refundSummary','display']),plan:pick(i.plan,['name','amount','currency','billingPeriod','quota','conciseQuota','concisePeriod','quotaReset','observedAt','restrictions','sourceIds']),link:pick(i.link,['url','type','label','disclosure','verifiedAt'])}))};}
+function publicSearch(data){return {...pick(data,['criterion','currency','maxMonthly','status','excludedCount','evidenceAsOf','limitations','reason','total','page','pages','snapshotId']),items:data.items.map(i=>({...pick(i,['id','name','comparison','unitPrices','matchingPlanCount','planKey','paymentSummary','refundSummary','capabilities','display']),plan:pick(i.plan,['name','amount','currency','billingPeriod','quota','conciseQuota','concisePeriod','quotaReset','observedAt','restrictions','sourceIds']),link:pick(i.link,['url','type','label','disclosure','verifiedAt'])}))};}
 function createRateLimiter({windowMs=60000,max=180,maxKeys=2000}={}){
  const buckets=new Map();
  function check(key){

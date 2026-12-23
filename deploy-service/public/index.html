@@ -46,17 +46,42 @@
         <div class="plan-hero">
           <div class="directory-wrap plan-hero-inner">
             <div class="hero-copy-col">
-              <p class="hero-pill"><span class="hero-dot" aria-hidden="true"></span>全币种折算人民币 · 透明比价直达</p>
-              <h1 id="plan-title">轻松挑到合适的机场</h1>
-              <p>按你的预算、流量和支付方式快速筛选套餐价格，直看月均与每 GB 费用，一键并排对比。</p>
+              <p class="hero-pill"><span class="hero-dot" aria-hidden="true"></span>原生/住宅 IP · 专线解锁 · 全币种比价</p>
+              <h1 id="plan-title">按真实 IP、解锁与预算，挑到合适的机场</h1>
+              <p>支持按原生/家宽 IP、ChatGPT/TikTok 解锁、IEPL 专线、月均预算与支付方式精准筛选，全币种自动折算人民币对比。</p>
               <ul class="hero-highlights" aria-label="核心特性">
-                <li>自动折算人民币同台比价</li>
-                <li>月均 · 日均 · 每 GB 透明折算</li>
-                <li>最多 3 款并排对比</li>
+                <li>原生 / 住宅 / 独享 IP 与解锁筛选</li>
+                <li>IEPL 专线 · 月均 · 每 GB 透明折算</li>
+                <li>最多 3 款并排对比直达官网</li>
               </ul>
             </div>
             <div class="plan-filter">
               <label class="plan-query"><span>服务商或套餐</span><input name="q" type="search" placeholder="输入机场或套餐名称（按 / 快速聚焦）" maxlength="200"></label>
+              <label><span>IP 类型</span>
+                <select name="ipType">
+                  <option value="">不限 IP 类型</option>
+                  <option value="any_clean">纯净 IP（原生/住宅/独享）</option>
+                  <option value="residential">住宅 / 家宽 IP</option>
+                  <option value="native">原生 IP</option>
+                  <option value="dedicated">独享 / 静态 IP</option>
+                </select>
+              </label>
+              <label><span>应用解锁</span>
+                <select name="unlock">
+                  <option value="">不限解锁</option>
+                  <option value="ai">AI / ChatGPT / Claude</option>
+                  <option value="streaming">流媒体（Netflix / Disney+）</option>
+                  <option value="tiktok">TikTok</option>
+                </select>
+              </label>
+              <label><span>线路架构</span>
+                <select name="lineType">
+                  <option value="">不限线路</option>
+                  <option value="iepl">IEPL / IPLC 专线</option>
+                  <option value="relay">BGP 中转</option>
+                  <option value="direct">直连 / 优化线路</option>
+                </select>
+              </label>
               <div class="filter-field">
                 <label for="monthly-budget">月均预算</label>
                 <small id="monthly-budget-hint" class="filter-hint">正数，最多两位小数（如 20.5）；可留空</small>
@@ -97,11 +122,13 @@
               <button type="button" data-criterion="cheap" aria-pressed="true">月均最低</button>
               <button type="button" data-criterion="value" aria-pressed="false">每 GB 最划算</button>
             </div>
-            <div class="quick-bar plan-quick-presets" aria-label="常见预算快捷筛选">
-              <span class="quick-label">快捷选型：</span>
-              <button type="button" class="chip" data-preset-needs="每月15元以内 便宜">15 元内低价</button>
+            <div class="quick-bar plan-quick-presets" aria-label="按使用场景一键选型">
+              <span class="quick-label">按场景选型：</span>
+              <button type="button" class="chip" data-scenario="residential" aria-pressed="false">住宅 / 家宽 IP</button>
+              <button type="button" class="chip" data-scenario="ai-clean" aria-pressed="false">AI 工具（纯净 IP + ChatGPT）</button>
+              <button type="button" class="chip" data-scenario="tiktok-clean" aria-pressed="false">TikTok / 跨境</button>
+              <button type="button" class="chip" data-scenario="iepl" aria-pressed="false">晚高峰 IEPL 专线</button>
               <button type="button" class="chip" data-preset-needs="每月20元以内 性价比">20 元内性价比</button>
-              <button type="button" class="chip" data-preset-needs="每月35元以内 性价比">35 元内性价比</button>
             </div>
           </div>
         </div>
@@ -237,7 +264,7 @@
       <div class="footer-brand">
         <span class="brand-title">航向</span>
         <p>价格与条款以各站点实际结算页为准；材料更新不等于付费可用，未知明确保留。部分入口含已披露的用户推荐链接。</p>
-        <p class="footer-guides"><a href="/guides">全部选购专题</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-10-cny">10元内入门</a> · <a href="/guides/under-20-cny">20元内推荐</a> · <a href="/guides/under-50-cny">50元内进阶</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/high-traffic">500GB+大流量</a> · <a href="/guides/multi-device">多设备共享</a> · <a href="/guides/alipay">支付宝</a> · <a href="/guides/wechat">微信支付</a> · <a href="/guides/usdt">USDT</a> · <a href="/guides/refund">退款政策</a> · <a href="/methodology">数据口径</a> · <a href="/privacy">隐私政策</a> · <a href="/terms">免责声明</a> · <a href="/contact">联系我们</a></p>
+        <p class="footer-guides"><a href="/guides">全部选购专题</a> · <a href="/guides/native-ip">原生/家宽IP</a> · <a href="/guides/ai-unlock">AI/ChatGPT解锁</a> · <a href="/guides/iepl">IEPL专线</a> · <a href="/guides/established">老牌稳定</a> · <a href="/guides/fast">高速测速</a> · <a href="/guides/under-10-cny">10元内入门</a> · <a href="/guides/under-20-cny">20元内推荐</a> · <a href="/guides/under-50-cny">50元内进阶</a> · <a href="/guides/monthly">按月付费</a> · <a href="/guides/annual">便宜年付</a> · <a href="/guides/onetime">不限时按量</a> · <a href="/guides/high-traffic">500GB+大流量</a> · <a href="/guides/multi-device">多设备共享</a> · <a href="/guides/alipay">支付宝</a> · <a href="/guides/wechat">微信支付</a> · <a href="/guides/usdt">USDT</a> · <a href="/guides/refund">退款政策</a> · <a href="/methodology">数据口径</a> · <a href="/privacy">隐私政策</a> · <a href="/terms">免责声明</a> · <a href="/contact">联系我们</a></p>
       </div>
       <div class="footer-social" aria-label="关注我们">
         <a class="footer-social-link" href="https://x.com/willi29230" target="_blank" rel="noopener noreferrer" aria-label="X (@willi29230)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg><span>X</span></a>
