@@ -3,7 +3,9 @@ const $ = id => document.getElementById(id);
 let state = null, busy = false, lastAck = null, renderedFrame = null, refreshId = 0, refreshing = false;
 
 async function request(body) {
-  const r = await fetch('/api/admin/assistance/A016', {
+  const rawSite = new URLSearchParams(location.search).get('siteId') || 'A016';
+  const siteId = /^A\d{3}$/.test(rawSite) ? rawSite : 'A016';
+  const r = await fetch('/api/admin/assistance/' + siteId, {
     method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
     signal: AbortSignal.timeout(15000),
     headers: body ? { 'content-type': 'application/json', 'x-airports-assist': '1' } : {},

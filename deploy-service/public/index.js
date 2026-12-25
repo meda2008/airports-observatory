@@ -747,6 +747,9 @@ function offerRow(item, currency) {
       span.title = basisNote;
       tagRow.append(span);
     }
+    const basisPill = el('span', item.capabilities?.sourceBadge === '含实测记录' ? '含实测' : '官网宣称', 'cap-tag cap-tag--basis');
+    basisPill.title = basisNote;
+    tagRow.append(basisPill);
     identity.append(tagRow);
   }
   const showMonthly = price.monthly !== '暂无数据' && (item.comparison?.months !== 1 || price.converted);
@@ -768,11 +771,12 @@ function offerRow(item, currency) {
   const actions = el('div', null, 'offer-actions');
   if (item.link?.url) {
     const isRef = item.link.type === 'verified_user_referral';
-    const visit = outLink(item.link.url, isRef ? '推荐直达 ↗' : '前往官网 ↗', isRef, item.id);
+    const visit = outLink(item.link.url, '前往官网 ↗', isRef, item.id);
     if (visit.tagName === 'A') {
       visit.className = 'button offer-visit';
       if (isRef && item.link.disclosure) visit.title = item.link.disclosure;
       actions.append(visit);
+      if (isRef) actions.append(el('small', '含邀请返佣', 'affiliate-note'));
     }
   }
   actions.append(toggle);
@@ -1410,9 +1414,8 @@ async function pollSnapshotChange(refresh = true) {
   try {
     const next = await api('/api/stats', {priority: 'low'});
     if (observedSnapshot && next.snapshotId && next.snapshotId !== observedSnapshot && next.snapshotId !== planSnapshot) {
-      planSelection.clear();
+      // Preserve user's active comparison basket across background snapshot refreshes
       updatePlanSelection();
-      renderPlanComparison();
     }
     observedSnapshot = next.snapshotId ?? observedSnapshot;
     const primaryTotal = statsPrimaryTotal(next);
@@ -1433,6 +1436,7 @@ for (const id of ['#monthly-budget', '#monthly-quota']) {
   $(id).addEventListener('input', (e) => e.target.setCustomValidity(''));
 }
 $('#search-reset')?.addEventListener('click', () => {
+  clearScenarioChips();
   searchSequence++;
   planRequest = null;
   planRetry = null;
@@ -1525,7 +1529,6 @@ for (const chip of $$('[data-scenario]')) {
 for (const name of ['ipType', 'unlock', 'lineType']) {
   $(`#search [name="${name}"]`)?.addEventListener('change', () => { clearScenarioChips(); search(); });
 }
-$('#search-reset')?.addEventListener('click', () => { clearScenarioChips(); });
 for (const chip of $$('[data-preset-needs]')) {
   chip.addEventListener('click', () => {
     clearScenarioChips();
