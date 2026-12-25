@@ -50,7 +50,7 @@ const ADSENSE_PUBLIC_CSP = [
 ].join('; ');
 
 function securityHeadersFor(req, access, trusted, {adsense = false} = {}) {
-  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = !trusted ? String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() : '';
   const isHttps = Boolean(req?.socket?.encrypted || proto === 'https' || access?.admin || (trusted && webClient(req, trusted).secure));
   const base = adsense && !access?.admin
     ? {...SECURITY_HEADERS, 'content-security-policy': ADSENSE_PUBLIC_CSP}
@@ -143,7 +143,7 @@ function createWebServer({
   const adClient = normalizeAdSenseClient(adsenseClient);
   const bodyLimit = Number.isFinite(maxBodyBytes) && maxBodyBytes > 0 ? maxBodyBytes : DEFAULT_MAX_BODY_BYTES;
   const normalizedGatewayOptions = gatewayOptions
-    ? {maxBodyBytes: bodyLimit, ...gatewayOptions}
+    ? {maxBodyBytes: bodyLimit, trustedReverseProxies, ...gatewayOptions}
     : undefined;
   const gate = createPublicGateway(normalizedGatewayOptions);
   if (

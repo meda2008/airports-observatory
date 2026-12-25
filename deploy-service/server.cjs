@@ -53,7 +53,7 @@ const ADSENSE_PUBLIC_CSP=[
  "default-src 'self'",
  "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com",
  "style-src 'self' 'unsafe-inline'",
- "img-src 'self' data: https:",
+ "img-src 'self' data: https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://*.gstatic.com https://*.googleusercontent.com",
  "connect-src 'self' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com",
  "frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://www.google.com https://fundingchoicesmessages.google.com",
  "object-src 'none'",
@@ -96,8 +96,10 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
  const verifyAdminSecret=raw=>{
   if(typeof raw!=='string'||!raw)return false;
   if(store?.getAdminPasswordHash?.())return store.verifyAdminPassword(raw);
-  const pBuf=Buffer.from(raw),eBuf=Buffer.from(adminToken||'');
-  return eBuf.length>0&&pBuf.length===eBuf.length&&crypto.timingSafeEqual(pBuf,eBuf);
+  if(!adminToken)return false;
+  const pHash=crypto.createHash('sha256').update(raw).digest();
+  const eHash=crypto.createHash('sha256').update(String(adminToken)).digest();
+  return crypto.timingSafeEqual(pHash,eHash);
  };
  const authorizedRequests=new WeakMap();
  function authorizeAdmin(req,res){
@@ -458,7 +460,7 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     const outboundRec={...record,officialUrl:record.officialUrl||record.website?.url||record.coreInfo?.website?.url};const target=require('../lib/needs-search.cjs').outbound(outboundRec,verifiedReferralLinks);
     if(!target?.url)return send(res,404,{error:'暂无可用入口'});
     try{store?.recordOutboundClick?.({siteId,linkType:target.type});}catch{}
-    res.writeHead(302,{Location:target.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
+    res.writeHead(302,{Location:target.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});
     res.end();
     return;
    }

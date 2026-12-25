@@ -21,7 +21,7 @@ function escapeXml(value) {
 }
 
 function safeJsonLd(data) {
-  return JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+  return JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
 function parseConfiguredOrigin(raw) {
@@ -418,7 +418,7 @@ function renderAirportPage({record, catalogItems = [], link, origin, evidenceAsO
 
   const isReferral = link?.type === 'verified_user_referral';
   const outboundHref = link?.url ? `/go/${encodeURIComponent(id)}` : '';
-  const outboundRel = isReferral ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+  const outboundRel = isReferral ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
 
   const offers = validPricedPlans
     .map((p) => ({p, cur: inferPlanCurrency(p)}))
@@ -448,6 +448,18 @@ function renderAirportPage({record, catalogItems = [], link, origin, evidenceAsO
     deviceSummary
   });
 
+  const primaryOfferCurrency = offers.length
+    ? Object.entries(
+        offers.reduce((acc, o) => {
+          acc[o.priceCurrency] = (acc[o.priceCurrency] || 0) + 1;
+          return acc;
+        }, {})
+      ).sort((a, b) => b[1] - a[1])[0][0]
+    : null;
+  const currencyMatchedOffers = primaryOfferCurrency
+    ? offers.filter((o) => o.priceCurrency === primaryOfferCurrency)
+    : [];
+
   const productLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -455,17 +467,15 @@ function renderAirportPage({record, catalogItems = [], link, origin, evidenceAsO
     sku: id,
     description: summarySentence,
     url: canonicalUrl,
-    review: editorial.review,
-    aggregateRating: editorial.aggregateRating,
-    ...(offers.length
+    ...(currencyMatchedOffers.length
       ? {
           offers: {
             '@type': 'AggregateOffer',
-            offerCount: offers.length,
-            lowPrice: Math.min(...offers.map((o) => o.price)),
-            highPrice: Math.max(...offers.map((o) => o.price)),
-            priceCurrency: offers[0].priceCurrency,
-            offers
+            offerCount: currencyMatchedOffers.length,
+            lowPrice: Math.min(...currencyMatchedOffers.map((o) => o.price)),
+            highPrice: Math.max(...currencyMatchedOffers.map((o) => o.price)),
+            priceCurrency: primaryOfferCurrency,
+            offers: currencyMatchedOffers
           }
         }
       : {})
@@ -621,7 +631,7 @@ ${renderPlanRows(otherPlans)}
           ? `${caps.labels.map((l) => escapeHtml(l.label)).join(' · ')} <small class="muted">（${escapeHtml(caps.sourceBadge)}）</small>`
           : '未明确标明（以官网最新说明为准）';
       })()}</p></div>
-      <div class="key-fact"><h2>信息核验评分</h2><p>${editorial.ratingValue.toFixed(1)} / 5.0（已核验 ${editorial.verifiedCount}/${editorial.totalDimensions} 项公开维度）</p></div>
+      <div class="key-fact"><h2>公开资料完整度</h2><p>已核验 ${editorial.verifiedCount} / ${editorial.totalDimensions} 项公开维度（非主观质量打分）</p></div>
     </section>
 ${renderAnswerBricksHtml(airportAnswerBricks, `${name} 核心结论`)}
     <section class="plans-section">
@@ -1555,7 +1565,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
       ? items
           .map((item) => {
             const isRef = item.link?.type === 'verified_user_referral';
-            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            const rel = isRef ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
             const priceText = item.plan ? `${formatPrice(item.plan)} / ${item.plan.billingPeriod || '周期'}` : '详见详情页';
             return `            <tr>
               <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a></td>
@@ -1573,7 +1583,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
       ? items
           .map((item) => {
             const isRef = item.link?.type === 'verified_user_referral';
-            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            const rel = isRef ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
             const priceText = item.plan ? `${formatPrice(item.plan)} / ${normalizePeriodDisplay(item.plan.billingPeriod)}` : '详见详情页';
             return `            <tr>
               <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a></td>
@@ -1592,7 +1602,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
       ? items
           .map((item) => {
             const isRef = item.link?.type === 'verified_user_referral';
-            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            const rel = isRef ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
             return `            <tr>
               <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(conciseText(item.plan?.name || ''))}</small></td>
               <td class="table-price">${escapeHtml(formatPrice(item.plan))}<small>${escapeHtml(normalizePeriodDisplay(item.plan?.billingPeriod || ''))}</small></td>
@@ -1610,7 +1620,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
       ? items
           .map((item) => {
             const isRef = item.link?.type === 'verified_user_referral';
-            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            const rel = isRef ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
             const monthlyApprox = Number.isFinite(item.plan?.amount) ? `${formatPrice({...item.plan, amount: Number((item.plan.amount / 12).toFixed(1))})}/月` : '—';
             return `            <tr>
               <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(conciseText(item.plan?.name || ''))}</small></td>
@@ -1629,7 +1639,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
       ? items
           .map((item) => {
             const isRef = item.link?.type === 'verified_user_referral';
-            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            const rel = isRef ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
             return `            <tr>
               <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(conciseText(item.plan?.name || ''))}</small></td>
               <td class="table-price">${escapeHtml(formatPrice(item.plan))}</td>
@@ -1647,7 +1657,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
       ? items
           .map((item) => {
             const isRef = item.link?.type === 'verified_user_referral';
-            const rel = isRef ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+            const rel = isRef ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
             const monthlyCny = Number.isFinite(item.comparison?.monthlyAmount) ? `¥${item.comparison.monthlyAmount.toFixed(1)}/月` : '—';
             const perGb = Number.isFinite(item.unitPrices?.costPerGB) ? `${item.unitPrices.costPerGB.toFixed(3)}` : '—';
             return `            <tr>
@@ -1894,6 +1904,7 @@ module.exports = {
   DEFAULT_INDEXNOW_KEY,
   resolveIndexNowKey,
   requestOrigin,
+  safeJsonLd,
   renderAirportPage,
   renderGuidesIndexPage,
   renderGuidePage,

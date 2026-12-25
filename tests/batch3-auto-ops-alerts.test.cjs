@@ -111,7 +111,7 @@ test('publication alerts reach only an isolated HTTPS fixture, including failure
       await Promise.all(deliveries);
     } finally {await new Promise(resolve=>app.server.close(resolve));}
   }
-  const env={...process.env,NODE_EXTRA_CA_CERTS:cert,OPS_ALERT_WEBHOOK_URL_FILE:config};
+  const env={...process.env,NODE_EXTRA_CA_CERTS:cert,OPS_ALERT_WEBHOOK_URL_FILE:config,OPS_ALERT_ALLOW_PRIVATE_WEBHOOK:'1'};
   delete env.OPS_ALERT_WEBHOOK_URL;
   await new Promise((resolve,reject)=>execFile(process.execPath,['-e',`(${exercise})(${[dir,base,require.resolve('../deploy-service/ops-alerts.cjs'),require.resolve('../deploy-service/three-service-api.cjs')].map(JSON.stringify).join(',')}).catch(error=>{console.error(error);process.exitCode=1;});`],
     {env,timeout:20000},(error,_stdout,stderr)=>error?reject(Error(stderr,{cause:error})):resolve()));

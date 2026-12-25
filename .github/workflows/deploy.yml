@@ -27,7 +27,7 @@ jobs:
       VIGORAI_SITE_DIR: ${{ vars.VIGORAI_SITE_DIR }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Run syntax check and build vigorai-site
         run: |
@@ -173,6 +173,18 @@ jobs:
             fi
           fi
           if [ -n "${TARGET_DIR}" ] && sudo test -d "${TARGET_DIR}"; then
+            case "${TARGET_DIR}" in
+              /opt/caddy-migrated/sites/vigorai.top|/srv/vigorai.top|/srv/vigorai-site|/var/www/vigorai.top|/var/www/vigorai-site|/opt/vigorai-site)
+                ;;
+              *)
+                echo "::error::Refusing to sync to non-allowlisted VIGORAI_SITE_DIR: ${TARGET_DIR}"
+                exit 1
+                ;;
+            esac
+            if ! sudo test -f "${TARGET_DIR}/index.html"; then
+              echo "::error::Target directory ${TARGET_DIR} is missing index.html safety marker; refusing rsync --delete."
+              exit 1
+            fi
             echo "==> Detected vigorai.top static root: ${TARGET_DIR}"
             echo "==> Syncing vigorai-site/dist/ -> ${TARGET_DIR}/"
             if command -v rsync >/dev/null 2>&1; then
