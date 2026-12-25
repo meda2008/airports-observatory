@@ -1092,7 +1092,9 @@ function egressResults(rows) {
   const table = el('table', null, 'plan-table egress-table');
   const header = el('thead');
   const headings = el('tr');
-  for (const label of ['节点', '出口 IP', 'IP 归属', '探测时间']) {
+  const hasQuality = rows.some((r) => r && (r.ipQuality || r.unlocks));
+  const cols = hasQuality ? ['节点', '出口 IP', 'IP 归属', 'IP 类型与解锁', '探测时间'] : ['节点', '出口 IP', 'IP 归属', '探测时间'];
+  for (const label of cols) {
     const cell = el('th', label);
     cell.scope = 'col';
     headings.append(cell);
@@ -1122,7 +1124,34 @@ function egressResults(rows) {
       time.dateTime = row.observedAt;
       measuredAt.append(time);
     }
-    tr.append(node, ip, location, measuredAt);
+    if (hasQuality) {
+      const quality = el('td');
+      const q = row.ipQuality;
+      const u = row.unlocks;
+      const qParts = [];
+      if (q) {
+        const tMap = {residential: '家宽/住宅', isp: 'ISP', hosting: '机房'};
+        qParts.push(tMap[q.ipType] || '未知类型');
+        if (q.isNative === true) qParts.push('原生IP');
+        else if (q.isNative === false) qParts.push('广播IP');
+        if (q.googleCaptcha === true) qParts.push('Google弹盾');
+      }
+      if (qParts.length) quality.append(el('span', qParts.join(' · ')));
+      if (u) {
+        const uParts = [];
+        if (u.chatgpt === 'yes') uParts.push('ChatGPT');
+        if (u.claude === 'yes') uParts.push('Claude');
+        if (u.gemini === 'yes') uParts.push('Gemini');
+        if (u.netflix === 'full') uParts.push('Netflix全');
+        else if (u.netflix === 'originals') uParts.push('Netflix自制');
+        if (u.disney === 'yes') uParts.push('Disney+');
+        quality.append(el('small', uParts.length ? '解锁：' + uParts.join(' / ') : '解锁受限'));
+      }
+      if (!qParts.length && !u) quality.textContent = '—';
+      tr.append(node, ip, location, quality, measuredAt);
+    } else {
+      tr.append(node, ip, location, measuredAt);
+    }
     body.append(tr);
   }
   table.append(header, body);

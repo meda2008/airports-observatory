@@ -427,7 +427,9 @@ function createServer({store,catalogDb,controlStore,measurementStore,registry=[]
     if(!record)return send(res,404,{error:'记录不存在'});
     const verifiedReferralLinks=(store?.listReferrals?.()||[]).filter(r=>r.status==='verified_user_referral'&&r.owner==='user').map(r=>({...r,recordId:r.recordId||r.siteId}));
     const outboundRec={...record,officialUrl:record.officialUrl||record.website?.url||record.coreInfo?.website?.url};const link=require('../lib/needs-search.cjs').outbound(outboundRec,verifiedReferralLinks);
-    const html=seo.renderAirportPage({record:{...record,pricing:record.pricing||record.coreInfo?.pricing,payment:record.payment||record.coreInfo?.payment,refund:record.refund||record.coreInfo?.refund,website:record.website||record.coreInfo?.website},catalogItems,link,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:liveEvidenceAsOf(base)});
+    let ssrEgress=[];
+    try{ssrEgress=measurementStore?.publicEgress?.(id)||[];}catch{ssrEgress=[];}
+    const html=seo.renderAirportPage({record:{...record,pricing:record.pricing||record.coreInfo?.pricing,payment:record.payment||record.coreInfo?.payment,refund:record.refund||record.coreInfo?.refund,website:record.website||record.coreInfo?.website,egressResults:ssrEgress.length?ssrEgress:(record.egressResults||record.coreInfo?.egressResults||[])},catalogItems,link,origin:seo.requestOrigin(req, undefined, secureRequest(req)),evidenceAsOf:liveEvidenceAsOf(base)});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300',...ssrVary});
     res.end(req.method==='HEAD'?undefined:html);
     return;
