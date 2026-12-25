@@ -4,6 +4,7 @@ const {DatabaseSync}=require('node:sqlite');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const net=require('node:net');
 const {normalizePublicIp,countryCode,sanitizeIpQuality,sanitizeUnlocks}=require('../lib/egress-observation.cjs');
+const {cleanRemoteProbeBatch,summarizeSiteRemoteObservations}=require('../lib/remote-probe.cjs');
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const parse=v=>JSON.parse(v),iso=n=>new Date(n).toISOString();
 function cleanProfile(input){
@@ -67,6 +68,13 @@ function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
  CREATE TABLE IF NOT EXISTS measurement_proposal_links(id TEXT PRIMARY KEY,profile_id TEXT NOT NULL,observation_ids TEXT NOT NULL,proposal_id TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(profile_id,observation_ids));
  CREATE TABLE IF NOT EXISTS measurement_worker_status(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT NOT NULL,observed_at TEXT NOT NULL);`);
  db.exec("CREATE TRIGGER IF NOT EXISTS measurement_raw_no_update BEFORE UPDATE ON measurement_observations BEGIN SELECT RAISE(ABORT,'append_only_observations'); END; CREATE TRIGGER IF NOT EXISTS measurement_raw_no_delete BEFORE DELETE ON measurement_observations BEGIN SELECT RAISE(ABORT,'append_only_observations'); END;");
+ db.exec(`
+ CREATE TABLE IF NOT EXISTS remote_probes(probe_id TEXT PRIMARY KEY,region TEXT NOT NULL,isp TEXT NOT NULL,network TEXT NOT NULL,last_seen_at TEXT NOT NULL,total_batches INTEGER NOT NULL DEFAULT 0,total_observations INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS remote_probe_observations(id TEXT PRIMARY KEY,probe_id TEXT NOT NULL,site_id TEXT NOT NULL,node_label TEXT,region TEXT NOT NULL,isp TEXT NOT NULL,network TEXT NOT NULL,observed_at TEXT NOT NULL,is_peak_hour INTEGER NOT NULL,status TEXT NOT NULL,latency_ms REAL,download_mbps REAL,bytes_read INTEGER,elapsed_ms REAL,body TEXT NOT NULL,sha256 TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS remote_probe_site_time ON remote_probe_observations(site_id,observed_at);
+ CREATE INDEX IF NOT EXISTS remote_probe_time ON remote_probe_observations(observed_at);
+ CREATE TRIGGER IF NOT EXISTS remote_probe_no_update BEFORE UPDATE ON remote_probe_observations BEGIN SELECT RAISE(ABORT,'append_only_remote_observations'); END;
+ CREATE TRIGGER IF NOT EXISTS remote_probe_no_delete BEFORE DELETE ON remote_probe_observations BEGIN SELECT RAISE(ABORT,'append_only_remote_observations'); END;`);
  const profiles=()=>db.prepare('SELECT * FROM measurement_profiles ORDER BY id').all().map(r=>({profile:parse(r.config),revision:r.revision,nextDueAt:iso(r.due_at),leaseExpiresAt:r.lease_until?iso(r.lease_until):null}));
  const enabled=()=>!!db.prepare('SELECT enabled FROM measurement_control WHERE id=1').get().enabled;
  const readExecutionControl=db.prepare(`
@@ -196,8 +204,49 @@ function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
    };
   });
  }
+ function ingestRemoteProbe(payload,{siteExists}={}){
+  const batch=cleanRemoteProbeBatch(payload,{now,siteExists});
+  const at=iso(now());
+  let accepted=0,duplicated=0;
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   const insertObs=db.prepare('INSERT OR IGNORE INTO remote_probe_observations(id,probe_id,site_id,node_label,region,isp,network,observed_at,is_peak_hour,status,latency_ms,download_mbps,bytes_read,elapsed_ms,body,sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+   for(const obs of batch.observations){
+    const body={probeId:batch.probeId,region:batch.region,isp:batch.isp,network:batch.network,...obs};
+    const sha256=hash(body);
+    const id='rprobe-'+hash([batch.probeId,obs.siteId,obs.nodeLabel||'',obs.observedAt]);
+    const info=insertObs.run(id,batch.probeId,obs.siteId,obs.nodeLabel||null,batch.region,batch.isp,batch.network,obs.observedAt,obs.isPeakHour?1:0,obs.status,obs.latencyMs,obs.downloadMbps,obs.bytesRead,obs.elapsedMs,JSON.stringify(body),sha256);
+    if(info.changes)accepted++;else duplicated++;
+   }
+   db.prepare('INSERT INTO remote_probes(probe_id,region,isp,network,last_seen_at,total_batches,total_observations) VALUES(?,?,?,?,?,1,?) ON CONFLICT(probe_id) DO UPDATE SET region=excluded.region,isp=excluded.isp,network=excluded.network,last_seen_at=excluded.last_seen_at,total_batches=remote_probes.total_batches+1,total_observations=remote_probes.total_observations+excluded.total_observations').run(batch.probeId,batch.region,batch.isp,batch.network,at,accepted);
+   db.exec('COMMIT');
+   return {probeId:batch.probeId,accepted,duplicated,totalReceived:batch.observations.length,receivedAt:at};
+  }catch(error){db.exec('ROLLBACK');throw error;}
+ }
+ const remoteProbes=()=>db.prepare('SELECT probe_id,region,isp,network,last_seen_at,total_batches,total_observations FROM remote_probes ORDER BY last_seen_at DESC,probe_id').all().map(r=>({probeId:r.probe_id,region:r.region,isp:r.isp,network:r.network,lastSeenAt:r.last_seen_at,totalBatches:r.total_batches,totalObservations:r.total_observations}));
+ function remoteObservations({siteId=null,probeId=null,windowDays=7,limit=500}={}){
+  const days=Math.max(1,Math.min(90,Math.floor(Number(windowDays)||7)));
+  const cap=Math.max(1,Math.min(5000,Math.floor(Number(limit)||500)));
+  const cutoff=iso(now()-days*86400000);
+  return db.prepare('SELECT id,sha256,body FROM remote_probe_observations WHERE observed_at>=? AND (? IS NULL OR site_id=?) AND (? IS NULL OR probe_id=?) ORDER BY observed_at DESC,id DESC LIMIT ?').all(cutoff,siteId||null,siteId||null,probeId||null,probeId||null,cap).map(r=>({id:r.id,sha256:r.sha256,...parse(r.body)}));
+ }
+ function remoteProbeSummary({siteId=null,windowDays=7}={}){
+  const days=Math.max(1,Math.min(90,Math.floor(Number(windowDays)||7)));
+  const cutoff=iso(now()-days*86400000);
+  const rows=db.prepare('SELECT site_id,body FROM remote_probe_observations WHERE observed_at>=? AND (? IS NULL OR site_id=?) ORDER BY observed_at,id').all(cutoff,siteId||null,siteId||null);
+  if(siteId){
+   const parsed=rows.map(r=>parse(r.body));
+   return parsed.length?summarizeSiteRemoteObservations(siteId,parsed,{windowDays:days}):null;
+  }
+  const bySite=new Map();
+  for(const r of rows){
+   if(!bySite.has(r.site_id))bySite.set(r.site_id,[]);
+   bySite.get(r.site_id).push(parse(r.body));
+  }
+  return [...bySite.entries()].map(([id,list])=>summarizeSiteRemoteObservations(id,list,{windowDays:days})).sort((a,b)=>a.siteId.localeCompare(b.siteId));
+ }
  const heartbeat=body=>db.prepare('INSERT INTO measurement_worker_status VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,observed_at=excluded.observed_at').run(JSON.stringify(body),iso(now()));
  function status(){const ps=profiles(),h=db.prepare('SELECT * FROM measurement_worker_status WHERE id=1').get(),real=ps.filter(x=>!x.profile.synthetic),transfer=real.filter(x=>x.profile.kind!=='egress'),ready=transfer.filter(x=>x.profile.enabled&&x.profile.proxyUrl&&x.profile.targetUrl&&x.profile.egressUrl&&x.profile.expectedEgressIp&&x.profile.routeId&&x.profile.allowedTargetOrigins?.length);return{enabled:enabled(),execution:executionStatus(),configuredProfiles:ps.length,realConfiguredProfiles:real.length,realRouteReadyProfiles:ready.length,realMeasurementStatus:!transfer.length?'NOT_CONFIGURED':ready.length?'configured_not_automatically_verified':'ROUTE_CONFIGURATION_INCOMPLETE',profiles:ps.map(x=>({id:x.profile.id,siteId:x.profile.siteId,kind:x.profile.kind,enabled:x.profile.enabled,synthetic:x.profile.synthetic,revision:x.revision,nextDueAt:x.nextDueAt,leaseExpiresAt:x.leaseExpiresAt})),rawObservationCount:db.prepare('SELECT COUNT(*) n FROM measurement_observations').get().n,pendingConclusionReviewRequired:true,automaticApproval:false,lastWorker:h?{...parse(h.body),observedAt:h.observed_at}:null};}
- return{filename,db,configure,profiles,enabled,executionStatus,canExecute,setExecutor,handoffToCollector,setEnabled,requestRun,settleLateRun,trafficUsed,claim,finish,observations,publicEgress,status,heartbeat,linkProposal(profileId,ids,proposalId){const sorted=[...ids].sort();db.prepare('INSERT INTO measurement_proposal_links VALUES(?,?,?,?,?)').run(crypto.randomUUID(),profileId,JSON.stringify(sorted),proposalId,iso(now()));},findProposal:(profileId,ids)=>db.prepare('SELECT proposal_id FROM measurement_proposal_links WHERE profile_id=? AND observation_ids=?').get(profileId,JSON.stringify([...ids].sort()))?.proposal_id||null,close:()=>db.close()};
+ return{filename,db,configure,profiles,enabled,executionStatus,canExecute,setExecutor,handoffToCollector,setEnabled,requestRun,settleLateRun,trafficUsed,claim,finish,observations,publicEgress,ingestRemoteProbe,remoteProbes,remoteObservations,remoteProbeSummary,status,heartbeat,linkProposal(profileId,ids,proposalId){const sorted=[...ids].sort();db.prepare('INSERT INTO measurement_proposal_links VALUES(?,?,?,?,?)').run(crypto.randomUUID(),profileId,JSON.stringify(sorted),proposalId,iso(now()));},findProposal:(profileId,ids)=>db.prepare('SELECT proposal_id FROM measurement_proposal_links WHERE profile_id=? AND observation_ids=?').get(profileId,JSON.stringify([...ids].sort()))?.proposal_id||null,close:()=>db.close()};
 }
 module.exports={openMeasurementStore,cleanProfile};

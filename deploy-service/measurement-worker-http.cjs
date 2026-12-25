@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const fs=require('node:fs'),path=require('node:path');
-const {EGRESS_METHODOLOGY}=require('../lib/egress-observation.cjs');
+const {EGRESS_METHODOLOGY,EGRESS_QUALITY_METHODOLOGY}=require('../lib/egress-observation.cjs');
 const canonical=value=>JSON.stringify(value&&typeof value==='object'?Array.isArray(value)?value.map(x=>JSON.parse(canonical(x))):Object.fromEntries(Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>[k,JSON.parse(canonical(value[k]))])):value);
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
 function workerSchema(db){db.exec('CREATE TABLE IF NOT EXISTS measurement_worker_claims(run_id TEXT PRIMARY KEY,token_hash TEXT NOT NULL)');}
@@ -13,7 +13,8 @@ function finishAuthoritatively(store,claimed,body){
  if(!run||!revision||claimed.profileRevision!==run.profile_revision||canonical(claimed.profile)!==canonical(JSON.parse(revision.config)))throw Error('measurement_claim_mismatch');
  const profile=JSON.parse(revision.config);
  const egressOnly=profile.kind==='egress';
- const methodology=egressOnly?EGRESS_METHODOLOGY:profile.synthetic?'synthetic_loopback_http_fixture':'explicit_http_proxy_https_tunnel_egress_verified_http_transfer';
+ const hasQuality=egressOnly&&(profile.probeQuality===true||Boolean(body?.egress?.ipQuality)||Boolean(body?.egress?.unlocks));
+ const methodology=egressOnly?(hasQuality?EGRESS_QUALITY_METHODOLOGY:EGRESS_METHODOLOGY):profile.synthetic?'synthetic_loopback_http_fixture':'explicit_http_proxy_https_tunnel_egress_verified_http_transfer';
  const normalized={...body,synthetic:profile.synthetic,profileRevision:run.profile_revision,network:profile.network||null,region:profile.region||null,routeId:profile.routeId||null,measurementVerified:!egressOnly&&!profile.synthetic&&body.measurementVerified===true,methodology,packetLossPct:null};
  const encoded=canonical(body),tokenHash=digest(claimed.token);
  let receipt=db.prepare('SELECT * FROM measurement_worker_finish_receipts WHERE run_id=?').get(run.id);
