@@ -1,7 +1,7 @@
 'use strict';
 const path=require('node:path');
 const {observeProxyRoute,observeProxyEgress}=require('../lib/proxy-route-observer.cjs');
-const {EGRESS_METHODOLOGY}=require('../lib/egress-observation.cjs');
+const {EGRESS_METHODOLOGY,EGRESS_QUALITY_METHODOLOGY}=require('../lib/egress-observation.cjs');
 function createMeasurementWorker({store,secretDirectory,localMeasure,routeMeasure=observeProxyRoute,egressMeasure=observeProxyEgress}={}){
  const local=localMeasure||require('../lib/local-network-observer.cjs').measure;let stopping=false,active=null;
  async function runOne({id}={}){
@@ -15,7 +15,7 @@ function createMeasurementWorker({store,secretDirectory,localMeasure,routeMeasur
    else if(p.synthetic&&p.endpoint)body=await local({url:p.endpoint,allowLoopback:true,role:'local_fixture'},{timeoutMs:p.timeoutMs,maxBytes:p.maxBytes,signal:signal.signal});
    else body=await routeMeasure(p,{secretDirectory,signal:signal.signal});
    if(signal.signal.aborted||body.status==='aborted')body={...body,status:'missing',reason:'cancelled_before_complete',downloadMbps:null,...(egressOnly?{egress:null}:{})};
-   const methodology=egressOnly?EGRESS_METHODOLOGY:p.synthetic?'synthetic_loopback_http_fixture':'explicit_http_proxy_https_tunnel_egress_verified_http_transfer';
+   const methodology=egressOnly?(p.probeQuality||body?.egress?.ipQuality||body?.egress?.unlocks?EGRESS_QUALITY_METHODOLOGY:EGRESS_METHODOLOGY):p.synthetic?'synthetic_loopback_http_fixture':'explicit_http_proxy_https_tunnel_egress_verified_http_transfer';
    body={...body,observedAt:body.observedAt||new Date().toISOString(),synthetic:p.synthetic,measurementVerified:!egressOnly&&!p.synthetic&&body.measurementVerified===true,network:p.network||null,region:p.region||null,routeId:p.routeId||null,methodology,packetLossPct:null};
   }catch{body={status:'missing',reason:'measurement_execution_failed',observedAt:new Date().toISOString(),bytesRead:null,elapsedMs:null,latencyMs:null,synthetic:claim.profile.synthetic,measurementVerified:false,routeVerified:false,egressVerified:false};}
   finally{clearInterval(timer);active=null;}

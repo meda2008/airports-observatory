@@ -3,11 +3,11 @@
 const {DatabaseSync}=require('node:sqlite');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const net=require('node:net');
-const {normalizePublicIp,countryCode}=require('../lib/egress-observation.cjs');
+const {normalizePublicIp,countryCode,sanitizeIpQuality,sanitizeUnlocks}=require('../lib/egress-observation.cjs');
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const parse=v=>JSON.parse(v),iso=n=>new Date(n).toISOString();
 function cleanProfile(input){
- const keys=['id','siteId','kind','enabled','synthetic','endpoint','proxyUrl','targetUrl','egressUrl','expectedEgressIp','allowedTargetOrigins','routeId','secretRef','identityVerified','network','region','intervalMs','timeoutMs','maxBytes','dailyBudgetBytes','nodeLabel','declaredCountryCode','publishEgress'];
+ const keys=['id','siteId','kind','enabled','synthetic','endpoint','proxyUrl','targetUrl','egressUrl','expectedEgressIp','allowedTargetOrigins','routeId','secretRef','identityVerified','network','region','intervalMs','timeoutMs','maxBytes','dailyBudgetBytes','nodeLabel','declaredCountryCode','publishEgress','probeQuality'];
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k)))throw Error('unsupported_measurement_profile');
  const p=JSON.parse(JSON.stringify(input));
  if(!/^[A-Za-z0-9_-]{1,80}$/.test(p.id||'')||!/^[A-Za-z0-9_-]{1,80}$/.test(p.siteId||'')||p.siteId==='A159')throw Error('invalid_measurement_identity');
@@ -40,7 +40,8 @@ function cleanProfile(input){
    if(!p.expectedEgressIp)throw Error('invalid_expected_egress_ip');
   }
   if(p.publishEgress!==undefined&&typeof p.publishEgress!=='boolean'||p.publishEgress&&(!p.identityVerified||!p.nodeLabel))throw Error('public_egress_requires_verified_named_route');
- }else if(['nodeLabel','declaredCountryCode','publishEgress'].some(key=>Object.hasOwn(p,key)))throw Error('egress_fields_require_egress_profile');
+  if(p.probeQuality!==undefined&&typeof p.probeQuality!=='boolean')throw Error('invalid_egress_probe_quality');
+ }else if(['nodeLabel','declaredCountryCode','publishEgress','probeQuality'].some(key=>Object.hasOwn(p,key)))throw Error('egress_fields_require_egress_profile');
  return p;
 }
 function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
@@ -190,6 +191,8 @@ function openMeasurementStore({filename,now=Date.now,executorId='legacy'}={}){
     ipFamily:ip?net.isIP(ip):null,
     countryCode:ip?countryCode(body.egress.countryCode):null,
     expectedIpMatch:ip&&p.expectedEgressIp?ip===p.expectedEgressIp:null,
+    ...(ip&&sanitizeIpQuality(body.egress?.ipQuality)?{ipQuality:sanitizeIpQuality(body.egress.ipQuality)}:{}),
+    ...(ip&&sanitizeUnlocks(body.egress?.unlocks)?{unlocks:sanitizeUnlocks(body.egress.unlocks)}:{}),
    };
   });
  }

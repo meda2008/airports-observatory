@@ -655,17 +655,49 @@ ${primaryRowsHtml}
 ${(() => {
   const egress = Array.isArray(core?.egressResults) ? core.egressResults : Array.isArray(record?.egressResults) ? record.egressResults : [];
   if (!egress.length) return '';
-  const rows = egress.slice(0, 12).map((e) => `            <tr>
-              <td>${escapeHtml(e.nodeName || e.label || '节点')}</td>
-              <td>${escapeHtml(e.declaredCountry || '—')}</td>
-              <td>${escapeHtml(e.actualCountry || e.country || '—')}</td>
-              <td>${escapeHtml(e.matched === true ? '一致' : e.matched === false ? '不一致' : '待核验')}</td>
-            </tr>`).join('\n');
+  const ipTypeLabel = (q) => {
+    if (!q) return '—';
+    const base = q.ipType === 'residential' ? '家宽/住宅' : q.ipType === 'isp' ? 'ISP' : q.ipType === 'hosting' ? '机房' : '未知';
+    const tags = [base];
+    if (q.isNative === true) tags.push('原生');
+    else if (q.isNative === false) tags.push('广播');
+    if (q.googleCaptcha === true) tags.push('Google弹盾');
+    return tags.join(' · ');
+  };
+  const unlockLabel = (u) => {
+    if (!u) return '—';
+    const parts = [];
+    if (u.chatgpt === 'yes') parts.push('ChatGPT');
+    if (u.claude === 'yes') parts.push('Claude');
+    if (u.gemini === 'yes') parts.push('Gemini');
+    if (u.netflix === 'full') parts.push('Netflix全解锁');
+    else if (u.netflix === 'originals') parts.push('Netflix自制');
+    if (u.disney === 'yes') parts.push('Disney+');
+    return parts.length ? parts.join(' / ') : '受限';
+  };
+  const hasRich = egress.some((e) => e?.ipQuality || e?.unlocks);
+  const rows = egress.slice(0, 12).map((e) => {
+    const nodeName = e.nodeLabel || e.nodeName || e.label || '节点';
+    const declared = e.declaredCountryCode || e.declaredCountry || '—';
+    const actual = e.countryCode || e.actualCountry || e.country || '—';
+    const matched = typeof e.matched === 'boolean'
+      ? e.matched
+      : (e.declaredCountryCode && e.countryCode ? e.declaredCountryCode === e.countryCode : null);
+    const matchText = matched === true ? '一致' : matched === false ? '不一致' : (e.status === 'failed' ? '探测失败' : '待核验');
+    return `            <tr>
+              <td>${escapeHtml(nodeName)}</td>
+              <td>${escapeHtml(declared)}</td>
+              <td>${escapeHtml(actual)}</td>
+              <td>${escapeHtml(matchText)}</td>${hasRich ? `
+              <td>${escapeHtml(ipTypeLabel(e.ipQuality))}</td>
+              <td>${escapeHtml(unlockLabel(e.unlocks))}</td>` : ''}
+            </tr>`;
+  }).join('\n');
   return `    <section class="plans-section">
       <div class="plans-heading"><h2>出口 IP 实测记录（${egress.length} 组）</h2></div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="出口IP实测表">
         <table class="plan-table">
-          <thead><tr><th scope="col">节点</th><th scope="col">标称地区</th><th scope="col">实测出口地区</th><th scope="col">一致性</th></tr></thead>
+          <thead><tr><th scope="col">节点</th><th scope="col">标称地区</th><th scope="col">实测出口地区</th><th scope="col">一致性</th>${hasRich ? '<th scope="col">IP 类型 / 纯净度</th><th scope="col">AI / 流媒体解锁</th>' : ''}</tr></thead>
           <tbody>
 ${rows}
           </tbody>
