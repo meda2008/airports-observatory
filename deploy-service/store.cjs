@@ -302,8 +302,8 @@ function createStore({filename,now=()=>Date.now()}={}){
  function admitCollectedReferrals({siteId=null,disclosure='用户推荐链接：通过该链接注册可能给予维护者权益'}={}){
   const {extractPrimaryReferralUrl}=require('../lib/referral-extractor.cjs');
   const rows=siteId
-   ?db.prepare("SELECT id,site_id,url,body FROM evidence WHERE kind='authorized_account_page' AND site_id=? ORDER BY rowid DESC").all(siteId)
-   :db.prepare("SELECT id,site_id,url,body FROM evidence WHERE kind='authorized_account_page' ORDER BY rowid DESC").all();
+   ?db.prepare("SELECT id,site_id,url,body FROM evidence WHERE kind='authorized_account_page' AND site_id=? ORDER BY rowid DESC").iterate(siteId)
+   :db.prepare("SELECT id,site_id,url,body FROM evidence WHERE kind='authorized_account_page' ORDER BY rowid DESC").iterate();
   const seen=new Set(),bound=[],skipped=[];
   for(const ev of rows){
    if(seen.has(ev.site_id))continue;
@@ -344,7 +344,7 @@ function createStore({filename,now=()=>Date.now()}={}){
   return true;
  }
  function autoApproveLowRiskProposals({maxPriceDeltaPct=0.05,reviewer='auto_low_risk_policy'}={}){
-  const pending=listProposals().filter(p=>p.status==='pending');
+  const pending=db.prepare("SELECT * FROM proposals WHERE status='pending' ORDER BY created_at DESC,id LIMIT 500").all().map(r=>({id:r.id,proposalId:r.id,siteId:r.site_id,recordId:r.site_id,jobId:r.job_id,patch:parse(r.patch),evidenceIds:parse(r.evidence_ids),expectedRevision:r.expected_revision,status:r.status,createdAt:iso(r.created_at),reviewedAt:r.reviewed_at===null?null:iso(r.reviewed_at),reviewer:r.reviewer}));
   const approved=[],skipped=[];
   for(const p of pending){
    const site=getSite(p.siteId);
@@ -356,6 +356,10 @@ function createStore({filename,now=()=>Date.now()}={}){
    }catch(err){skipped.push({id:p.id,reason:err.message});}
   }
   return {approvedCount:approved.length,skippedCount:skipped.length,approved,skipped};
+ }
+ function checkpointWal(mode='PASSIVE'){
+  const m=['PASSIVE','FULL','RESTART','TRUNCATE'].includes(mode)?mode:'PASSIVE';
+  try{return db.prepare(`PRAGMA wal_checkpoint(${m})`).get();}catch{return null;}
  }
  function getAdminPasswordHash(){return db.prepare('SELECT password_hash AS passwordHash,salt,updated_at AS updatedAt FROM admin_credentials WHERE id=1').get()||null;}
  function setAdminPassword(newPassword){
@@ -434,6 +438,6 @@ function createStore({filename,now=()=>Date.now()}={}){
   db.prepare('UPDATE candidate_discovery_runs SET status=?,finished_at=?,summary_json=?,error=? WHERE id=?').run(finalStatus,now(),JSON.stringify(finalSummary),error?String(error).slice(0,300):null,runId);
   return formatCandidateDiscoveryRun(db.prepare('SELECT * FROM candidate_discovery_runs WHERE id=?').get(runId));
  }
- return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,admitCollectedReferrals,batchSetReferrals,recordOutboundClick,listOutboundClickStats,autoApproveLowRiskProposals,submitCandidate,listCandidates,reviewCandidate,approvedCandidate,listApprovedCandidates,enqueueCandidateDiscovery,latestCandidateDiscoveryRun,claimCandidateDiscovery,completeCandidateDiscovery,getAdminPasswordHash,setAdminPassword,verifyAdminPassword,close:()=>db.close()};
+ return {filename,setServiceHeartbeat,getServiceHeartbeats,seedSites,enqueueDue,claim,renew,finish,saveEvidence,createProposal,reviewProposal,getSite,listJobs,listSites,listChanges,getEvidence,listEvidence,publicationWatermark,activityCounts,listChangeRevisions,listEvidenceMetadata,listProposals,listProposalSummaries,getProposal,setReferral,deleteReferral,listReferrals,referralCoverage,admitCollectedReferrals,batchSetReferrals,recordOutboundClick,listOutboundClickStats,autoApproveLowRiskProposals,submitCandidate,listCandidates,reviewCandidate,approvedCandidate,listApprovedCandidates,enqueueCandidateDiscovery,latestCandidateDiscoveryRun,claimCandidateDiscovery,completeCandidateDiscovery,getAdminPasswordHash,setAdminPassword,verifyAdminPassword,checkpointWal,close:()=>db.close()};
 }
 module.exports={createStore,WEEK,performanceSourceIds,importedReferrals,referralSnapshot};

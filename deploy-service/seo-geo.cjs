@@ -196,6 +196,13 @@ function inferPlanCurrency(plan) {
   return SYM_TO_CUR[sym] || null;
 }
 
+function planCnyAmount(plan) {
+  if (!plan || !Number.isFinite(plan.amount) || plan.amount <= 0) return Infinity;
+  const cur = inferPlanCurrency(plan);
+  const fx = (cur && FX_REF_TO_CNY[cur]) || 1;
+  return plan.amount * fx;
+}
+
 function estimatePlanMonthlyCny(plan) {
   if (!plan || !Number.isFinite(plan.amount) || plan.amount <= 0) return NaN;
   const cur = inferPlanCurrency(plan) || 'CNY';
@@ -401,7 +408,7 @@ function renderAirportPage({record, catalogItems = [], link, origin, evidenceAsO
   const asOf = (evidenceAsOf || record.updatedAt || pricing.observedAt || new Date().toISOString()).slice(0, 10);
 
   const validPricedPlans = plans.filter((p) => Number.isFinite(p?.amount) && p.amount > 0);
-  const minPlan = validPricedPlans.slice().sort((a, b) => a.amount - b.amount)[0] || null;
+  const minPlan = validPricedPlans.slice().sort((a, b) => planCnyAmount(a) - planCnyAmount(b))[0] || null;
   const minPriceLabel = minPlan ? `${formatPrice(minPlan)} / ${normalizePeriodDisplay(minPlan.billingPeriod)}` : '暂无报价';
   const minMonthlyCny = validPricedPlans.length ? Math.min(...validPricedPlans.map(estimatePlanMonthlyCny).filter(Number.isFinite)) : NaN;
   const periodLabels = [...new Set(validPricedPlans.map((p) => normalizePeriodDisplay(p.billingPeriod)).filter((x) => x && x !== '无'))];
@@ -1020,7 +1027,7 @@ function collectEstablishedItems(catalogItems = [], outboundFn, verifiedReferral
     const isStable = disp.stability === '稳定';
     if (!(Number.isFinite(startYear) && startYear <= 2023) && !isStable) continue;
     const plans = (core.pricing?.plans || []).filter((p) => Number.isFinite(p?.amount) && p.amount > 0 && p.soldOut !== true && p.purchasable !== false && !p.addon);
-    const minPlan = plans.slice().sort((a, b) => a.amount - b.amount)[0] || null;
+    const minPlan = plans.slice().sort((a, b) => planCnyAmount(a) - planCnyAmount(b))[0] || null;
     const link = outboundFn ? outboundFn(record, verifiedReferralLinks) : null;
     rows.push({
       id: record.id,
@@ -1034,7 +1041,7 @@ function collectEstablishedItems(catalogItems = [], outboundFn, verifiedReferral
       link
     });
   }
-  rows.sort((a, b) => a.startYear - b.startYear || (a.stability === '稳定' ? 0 : 1) - (b.stability === '稳定' ? 0 : 1) || (a.plan?.amount ?? 1e9) - (b.plan?.amount ?? 1e9));
+  rows.sort((a, b) => a.startYear - b.startYear || (a.stability === '稳定' ? 0 : 1) - (b.stability === '稳定' ? 0 : 1) || planCnyAmount(a.plan) - planCnyAmount(b.plan));
   return rows;
 }
 
@@ -1077,7 +1084,7 @@ function collectFastItems(catalogItems = [], outboundFn, verifiedReferralLinks =
     const speedRec = extractSpeedRecord(core, disp);
     if (!speedRec) continue;
     const plans = (core.pricing?.plans || []).filter((p) => Number.isFinite(p?.amount) && p.amount > 0 && p.soldOut !== true && p.purchasable !== false && !p.addon);
-    const minPlan = plans.slice().sort((a, b) => a.amount - b.amount)[0] || null;
+    const minPlan = plans.slice().sort((a, b) => planCnyAmount(a) - planCnyAmount(b))[0] || null;
     const link = outboundFn ? outboundFn(record, verifiedReferralLinks) : null;
     rows.push({
       id: record.id,
@@ -1092,7 +1099,7 @@ function collectFastItems(catalogItems = [], outboundFn, verifiedReferralLinks =
       link
     });
   }
-  rows.sort((a, b) => (a.verified === b.verified ? b.mbps - a.mbps : a.verified ? -1 : 1) || (a.plan?.amount ?? 1e9) - (b.plan?.amount ?? 1e9));
+  rows.sort((a, b) => (a.verified === b.verified ? b.mbps - a.mbps : a.verified ? -1 : 1) || planCnyAmount(a.plan) - planCnyAmount(b.plan));
   return rows;
 }
 
@@ -1119,7 +1126,7 @@ function collectMultiDeviceItems(catalogItems = [], outboundFn, verifiedReferral
       });
     }
   }
-  rows.sort((a, b) => a.plan.amount - b.plan.amount || String(a.id).localeCompare(String(b.id)));
+  rows.sort((a, b) => planCnyAmount(a.plan) - planCnyAmount(b.plan) || String(a.id).localeCompare(String(b.id)));
   return rows;
 }
 
@@ -1142,7 +1149,7 @@ function collectAnnualItems(catalogItems = [], outboundFn, verifiedReferralLinks
       });
     }
   }
-  rows.sort((a, b) => a.plan.amount - b.plan.amount || String(a.id).localeCompare(String(b.id)));
+  rows.sort((a, b) => planCnyAmount(a.plan) - planCnyAmount(b.plan) || String(a.id).localeCompare(String(b.id)));
   return rows;
 }
 
@@ -1213,7 +1220,7 @@ function collectOnetimeItems(catalogItems = [], outboundFn, verifiedReferralLink
       });
     }
   }
-  rows.sort((a, b) => a.plan.amount - b.plan.amount || String(a.id).localeCompare(String(b.id)));
+  rows.sort((a, b) => planCnyAmount(a.plan) - planCnyAmount(b.plan) || String(a.id).localeCompare(String(b.id)));
   return rows;
 }
 
@@ -1227,7 +1234,7 @@ function collectRefundItems(catalogItems = [], outboundFn, verifiedReferralLinks
     if (/(不提供任何.*退款|不支持退款|概不退款|明确不提供.*退款|一经售出.*不退|所有商品.*不退)/.test(summary)) continue;
     if (!/(可申请.*退款|支持.*退款|按比例退款|原路退款|全额退款|(\d+|[一二三七十]+)(天|日|小时)内.*退)/.test(summary)) continue;
     const plans = (record?.coreInfo?.pricing?.plans || []).filter((p) => Number.isFinite(p?.amount) && p.amount > 0 && p.soldOut !== true && p.purchasable !== false && !p.addon);
-    const minPlan = plans.slice().sort((a, b) => a.amount - b.amount)[0] || null;
+    const minPlan = plans.slice().sort((a, b) => planCnyAmount(a) - planCnyAmount(b))[0] || null;
     const link = outboundFn ? outboundFn(record, verifiedReferralLinks) : null;
     rows.push({
       id: record.id,
@@ -1238,7 +1245,7 @@ function collectRefundItems(catalogItems = [], outboundFn, verifiedReferralLinks
       link
     });
   }
-  rows.sort((a, b) => (a.plan?.amount ?? 1e9) - (b.plan?.amount ?? 1e9) || String(a.id).localeCompare(String(b.id)));
+  rows.sort((a, b) => planCnyAmount(a.plan) - planCnyAmount(b.plan) || String(a.id).localeCompare(String(b.id)));
   return rows;
 }
 
@@ -1659,7 +1666,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
             const isRef = item.link?.type === 'verified_user_referral';
             const rel = isRef ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
             const monthlyCny = Number.isFinite(item.comparison?.monthlyAmount) ? `¥${item.comparison.monthlyAmount.toFixed(1)}/月` : '—';
-            const perGb = Number.isFinite(item.unitPrices?.costPerGB) ? `${item.unitPrices.costPerGB.toFixed(3)}` : '—';
+            const perGb = Number.isFinite(item.unitPrices?.costPerGB) ? `¥${item.unitPrices.costPerGB.toFixed(3)}/GB` : '—';
             return `            <tr>
               <td><a class="offer-name" href="/airports/${encodeURIComponent(item.id)}">${escapeHtml(item.name)}</a><small class="guide-plan-sub">${escapeHtml(conciseText(item.plan?.name || ''))}</small></td>
               <td class="table-price">${escapeHtml(formatPrice(item.plan))}<small>${escapeHtml(item.plan?.billingPeriod || '')} · 约 ${escapeHtml(monthlyCny)}</small></td>

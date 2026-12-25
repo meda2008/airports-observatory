@@ -172,7 +172,7 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
       });
       if (r.status !== 200 || typeof r.value?.data?.auth_data !== 'string' || !r.value.data.auth_data) {
         const needsEmailVerify = [gd.is_email_verify, gd.email_verify].some(x => x === 1 || x === '1' || x === true);
-        const canRegister = !fs.existsSync(regFile)
+        const canRegister = process.env.V2BOARD_DISABLE_AUTO_REGISTER !== '1' && config.allowAutoRegister !== false && !fs.existsSync(regFile)
           && !gd.tos_url
           && ![gd.is_invite_force].some(x => x === 1 || x === '1' || x === true)
           && ([400, 401, 403, 422].includes(r.status) || (r.status === 500 && /邮箱或密码错误|用户不存在/i.test(String(r.value?.message || ''))))
@@ -249,7 +249,7 @@ async function collectNative({ config, credential, sessionDir, beforePage = asyn
     if (config.fields?.includes('referral')) {
       try {
         let inv = await call(origin + '/api/v1/user/invite/fetch', 'GET', { headers: { Authorization: state.auth } });
-        if (inv.status === 200 && Array.isArray(inv.value?.data?.codes) && !inv.value.data.codes.length) {
+        if (config.allowInviteCreate === true && inv.status === 200 && Array.isArray(inv.value?.data?.codes) && !inv.value.data.codes.length) {
           try {
             await call(origin + '/api/v1/user/invite/save', 'GET', { headers: { Authorization: state.auth } });
             inv = await call(origin + '/api/v1/user/invite/fetch', 'GET', { headers: { Authorization: state.auth } });
