@@ -151,28 +151,42 @@ jobs:
           echo ""
           echo "==> airports-observatory deployment and health check succeeded."
 
-      - name: Sync vigorai-site static bundle (if configured on host)
+      - name: Sync vigorai-site static bundle (auto-discover or VIGORAI_SITE_DIR)
         run: |
           set -euo pipefail
           TARGET_DIR="${VIGORAI_SITE_DIR:-}"
           if [ -z "${TARGET_DIR}" ]; then
-            for cand in /srv/vigorai-site /var/www/vigorai-site /srv/vigorai.top /var/www/vigorai.top; do
-              if [ -d "${cand}" ]; then
+            for cand in /srv/vigorai-site /var/www/vigorai-site /srv/vigorai.top /var/www/vigorai.top /opt/vigorai-site; do
+              if [ -d "${cand}" ] && [ -f "${cand}/index.html" ]; then
                 TARGET_DIR="${cand}"
                 break
               fi
             done
           fi
-          if [ -n "${TARGET_DIR}" ] && [ -d "${TARGET_DIR}" ]; then
-            echo "==> Syncing vigorai-site/dist/ -> ${TARGET_DIR}/"
-            if [ -w "${TARGET_DIR}" ]; then
-              rsync -a --delete vigorai-site/dist/ "${TARGET_DIR}/"
-            else
-              sudo rsync -a --delete vigorai-site/dist/ "${TARGET_DIR}/"
+          if [ -z "${TARGET_DIR}" ]; then
+            FOUND_POST="$(sudo find /srv /var/www /opt /etc/caddy /home -maxdepth 6 -path '*/posts/ai-coding-workflow-2026.html' -not -path "${GITHUB_WORKSPACE}/*" -not -path '*/actions-runner*' 2>/dev/null | head -n 1 || true)"
+            if [ -n "${FOUND_POST}" ]; then
+              CAND="$(dirname "$(dirname "${FOUND_POST}")")"
+              if sudo test -f "${CAND}/index.html" && sudo test -f "${CAND}/ads.txt"; then
+                TARGET_DIR="${CAND}"
+              fi
             fi
-            echo "==> vigorai-site synced."
+          fi
+          if [ -n "${TARGET_DIR}" ] && sudo test -d "${TARGET_DIR}"; then
+            echo "==> Detected vigorai.top static root: ${TARGET_DIR}"
+            echo "==> Syncing vigorai-site/dist/ -> ${TARGET_DIR}/"
+            if command -v rsync >/dev/null 2>&1; then
+              if [ -w "${TARGET_DIR}" ]; then
+                rsync -a --delete vigorai-site/dist/ "${TARGET_DIR}/"
+              else
+                sudo rsync -a --delete vigorai-site/dist/ "${TARGET_DIR}/"
+              fi
+            else
+              sudo cp -a vigorai-site/dist/. "${TARGET_DIR}/"
+            fi
+            echo "==> vigorai-site synced to ${TARGET_DIR}."
           else
-            echo "==> Skipping vigorai-site sync (no target directory configured)."
+            echo "==> Skipping vigorai-site sync (could not locate vigorai.top static root on host)."
           fi
 
       - name: Prune unused Docker images and old build cache
