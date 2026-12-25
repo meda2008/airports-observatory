@@ -50,7 +50,8 @@ const ADSENSE_PUBLIC_CSP = [
 ].join('; ');
 
 function securityHeadersFor(req, access, trusted, {adsense = false} = {}) {
-  const isHttps = Boolean(req?.socket?.encrypted || access?.admin || (trusted && webClient(req, trusted).secure));
+  const proto = !trusted ? String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() : '';
+  const isHttps = Boolean(req?.socket?.encrypted || proto === 'https' || access?.admin || (trusted && webClient(req, trusted).secure));
   const base = adsense && !access?.admin
     ? {...SECURITY_HEADERS, 'content-security-policy': ADSENSE_PUBLIC_CSP}
     : SECURITY_HEADERS;
