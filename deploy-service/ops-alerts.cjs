@@ -1,5 +1,18 @@
 'use strict';
 
+const net = require('node:net');
+const {assertPublicUrl} = require('./public-destination.cjs');
+
+function isPrivateOrReservedIp(host) {
+  const clean = String(host || '').replace(/^\[|\]$/g, '');
+  if (!net.isIP(clean)) return false;
+  if (net.isIPv6(clean)) return true;
+  const parts = clean.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = parts;
+  return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
+}
+
 function sanitizeAlertText(value) {
   return String(value || '')
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
@@ -7,11 +20,16 @@ function sanitizeAlertText(value) {
     .slice(0, 500);
 }
 
-function validateWebhookUrl(raw) {
+function validateWebhookUrl(raw, {allowPrivate = process.env.OPS_ALERT_ALLOW_PRIVATE_WEBHOOK === '1'} = {}) {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   try {
     const u = new URL(raw.trim());
     if (u.protocol !== 'https:' || u.username || u.password || u.hash) return null;
+    const host = u.hostname.toLowerCase();
+    if (!allowPrivate) {
+      if (!host || host === 'localhost' || /(?:^|\.)(?:local|localhost|internal|invalid|test|onion)$/.test(host)) return null;
+      if (isPrivateOrReservedIp(host)) return null;
+    }
     return u.href;
   } catch {
     return null;
@@ -33,6 +51,7 @@ function createOpsAlerter({
   cooldownMs = 15 * 60 * 1000,
   timeoutMs = 5000,
   fetchImpl = globalThis.fetch,
+  verifyPublicUrl = null,
   now = () => Date.now()
 } = {}) {
   const validUrl = validateWebhookUrl(webhookUrl);
@@ -58,6 +77,9 @@ function createOpsAlerter({
       timestamp: new Date(current).toISOString()
     };
     try {
+      const allowPrivate = process.env.OPS_ALERT_ALLOW_PRIVATE_WEBHOOK === '1';
+      const checkUrl = typeof verifyPublicUrl === 'function' ? verifyPublicUrl : (!allowPrivate && fetchImpl === globalThis.fetch ? assertPublicUrl : null);
+      if (checkUrl) await checkUrl(validUrl);
       const res = await fetchImpl(validUrl, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},

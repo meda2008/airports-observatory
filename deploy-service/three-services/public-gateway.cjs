@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { validateAdminToken } = require('../token-validation.cjs');
+const { makeTrustedProxies, webClient } = require('../proxy-identity.cjs');
 
 const DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024;
 
@@ -103,6 +104,8 @@ function createPublicGateway({
   frontendOrigin,
   adminToken,
   publicWebHosts,
+  trustedReverseProxies = process.env.TRUSTED_REVERSE_PROXIES || '',
+  basicAuthSecret,
   maxBodyBytes = Number(process.env.MAX_BODY_BYTES || DEFAULT_MAX_BODY_BYTES),
   readFile = fs.readFileSync
 } = {}) {
@@ -136,7 +139,11 @@ function createPublicGateway({
     verifiedFrontendOrigin = origin.origin;
   }
 
+  const trustedProxies = makeTrustedProxies(trustedReverseProxies);
+  const gatewayBasicFile = process.env.GATEWAY_BASIC_AUTH_FILE;
+  const resolvedBasicSecret = basicAuthSecret || (gatewayBasicFile ? validateAdminToken(readFile(gatewayBasicFile, 'utf8')) : null);
   const secret = validateAdminToken(adminToken || readFile(process.env.ADMIN_TOKEN_FILE, 'utf8'));
+  const effectiveBasicSecret = resolvedBasicSecret || secret;
   const bodyLimit = Number.isFinite(maxBodyBytes) && maxBodyBytes > 0 ? maxBodyBytes : DEFAULT_MAX_BODY_BYTES;
   const basicFailBuckets = new Map();
   const checkBasicBlocked = (ip) => {
@@ -149,6 +156,11 @@ function createPublicGateway({
     const now = Date.now();
     let entry = basicFailBuckets.get(ip);
     if (!entry || now >= entry.resetAt) {
+      if (basicFailBuckets.size >= 1000) {
+        for (const [k, v] of basicFailBuckets) {
+          if (now >= v.resetAt) basicFailBuckets.delete(k);
+        }
+      }
       if (basicFailBuckets.size >= 1000) basicFailBuckets.delete(basicFailBuckets.keys().next().value);
       entry = {count: 0, resetAt: now + 60000};
       basicFailBuckets.set(ip, entry);
@@ -266,14 +278,14 @@ function createPublicGateway({
     const basic = supplied.startsWith('Basic ');
     let authorization = supplied || null;
     if (basic) {
-      const ip = String(req.socket?.remoteAddress || 'unknown');
+      const ip = String(webClient(req, trustedProxies).ip || req.socket?.remoteAddress || 'unknown');
       const blockedSec = checkBasicBlocked(ip);
       if (blockedSec) {
         res.setHeader('Retry-After', String(blockedSec));
         return respond(res, 429, {error: 'too_many_authentication_attempts'});
       }
       const decoded = Buffer.from(supplied.slice(6), 'base64').toString('utf8');
-      if (!equal(decoded, 'admin:' + secret)) {
+      if (!equal(decoded, 'admin:' + effectiveBasicSecret)) {
         const retrySec = recordBasicFail(ip);
         if (retrySec) {
           res.setHeader('Retry-After', String(retrySec));

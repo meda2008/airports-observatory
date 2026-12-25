@@ -97,16 +97,17 @@ test('SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt, /airports/:id, 
   assert.ok(airportHtml.includes('property="og:title"'));
   assert.ok(airportHtml.includes('application/ld+json'));
   assert.ok(airportHtml.includes('"@type":"Product"'));
-  assert.ok(airportHtml.includes('"@type":"Review"'));
-  assert.ok(airportHtml.includes('"@type":"AggregateRating"'));
-  assert.ok(airportHtml.includes('"reviewCount":1'));
-  assert.ok(airportHtml.includes('信息核验评分'));
+  assert.ok(!airportHtml.includes('"@type":"Review"'));
+  assert.ok(!airportHtml.includes('"@type":"AggregateRating"'));
+  assert.ok(airportHtml.includes('公开资料完整度'));
   assert.ok(airportHtml.includes('"@type":"FAQPage"'));
   assert.ok(airportHtml.includes('"@type":"BreadcrumbList"'));
   assert.ok(airportHtml.includes('怎么样？'));
   assert.ok(airportHtml.includes('/go/A001'));
   assert.ok(airportHtml.includes('href="/#/airport/A001"'));
-  assert.equal((await fetch(`${webUrl}/go/A001`, {redirect: 'manual'})).status, 302);
+  const goRes = await fetch(`${webUrl}/go/A001`, {redirect: 'manual'});
+  assert.equal(goRes.status, 302);
+  assert.equal(goRes.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.equal((await fetch(`${webUrl}/airports/A999`)).status, 404);
 
   // 5. Guides index page /guides

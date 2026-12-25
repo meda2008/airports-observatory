@@ -7,6 +7,7 @@ services:
     environment:
       AIRPORTS_STARTUP_MODE: restore
       NODE_OPTIONS: --max-old-space-size=768
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://vpn.vigorai.top}
   collector:
     user: "1000:1000"
     mem_limit: 1536m
@@ -22,6 +23,7 @@ services:
       PUBLIC_API_HOST: ${PUBLIC_API_HOST:?Set a dedicated unused API hostname}
       ADMIN_HOST: ${ADMIN_HOST:?Set a separate dedicated management hostname}
       PUBLIC_WEB_HOSTS: ${PUBLIC_WEB_HOSTS:-vpn.vigorai.top}
+      TRUSTED_REVERSE_PROXIES: ${TRUSTED_REVERSE_PROXIES:-127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-https://vpn.vigorai.top}
       MAX_BODY_BYTES: ${MAX_BODY_BYTES:-8388608}
       ADMIN_TOKEN_FILE: /run/secrets/admin-token

@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Run read-only gap probe in ephemeral collector-full container
         env:
@@ -53,6 +53,26 @@ jobs:
           DEPLOY_AIRPORTS_IMAGE: ${{ vars.DEPLOY_AIRPORTS_IMAGE }}
         run: |
           set -euo pipefail
+          if [ -n "${INPUT_SITE_IDS:-}" ] && ! [[ "${INPUT_SITE_IDS}" =~ ^A[0-9]{3}(,A[0-9]{3})*$ ]]; then
+            echo "::error::Invalid site_ids format: ${INPUT_SITE_IDS}"
+            exit 1
+          fi
+          if ! [[ "${INPUT_LIMIT}" =~ ^[0-9]+$ ]] || [ "${INPUT_LIMIT}" -lt 1 ] || [ "${INPUT_LIMIT}" -gt 150 ]; then
+            echo "::error::Invalid limit (1-150): ${INPUT_LIMIT}"
+            exit 1
+          fi
+          if ! [[ "${INPUT_CONCURRENCY}" =~ ^[0-9]+$ ]] || [ "${INPUT_CONCURRENCY}" -lt 1 ] || [ "${INPUT_CONCURRENCY}" -gt 8 ]; then
+            echo "::error::Invalid concurrency (1-8): ${INPUT_CONCURRENCY}"
+            exit 1
+          fi
+          if [ "${INPUT_BROWSER}" != "auto" ] && [ "${INPUT_BROWSER}" != "off" ]; then
+            echo "::error::Invalid browser mode: ${INPUT_BROWSER}"
+            exit 1
+          fi
+          if ! [[ "${INPUT_BUDGET_MS}" =~ ^[0-9]+$ ]] || [ "${INPUT_BUDGET_MS}" -lt 5000 ] || [ "${INPUT_BUDGET_MS}" -gt 60000 ]; then
+            echo "::error::Invalid budget_ms (5000-60000): ${INPUT_BUDGET_MS}"
+            exit 1
+          fi
           mkdir -p .gap-report
 
           WEB_CID="$(docker ps --filter 'label=com.docker.compose.service=web' --format '{{.ID}} {{.Image}} {{.Names}}' \
@@ -76,6 +96,10 @@ jobs:
           fi
 
           docker run --rm --init \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --memory=1536m \
+            --cpus=1 \
             --user "$(id -u):$(id -g)" \
             --shm-size 1gb \
             -e PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
@@ -134,7 +158,7 @@ jobs:
 
       - name: Upload D08 gap report artifact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: d08-gap-report-${{ github.run_id }}
           path: .gap-report/d08-gap-report.json

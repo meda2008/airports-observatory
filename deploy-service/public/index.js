@@ -88,7 +88,7 @@ function outLink(url, label, sponsored, siteId) {
   if (!valid) return el('span', '暂无入口', 'muted button-disabled');
   a.href = typeof siteId === 'string' && /^A\d{3}$/.test(siteId) ? '/go/' + siteId : valid;
   a.target = '_blank';
-  a.rel = sponsored ? 'sponsored noopener noreferrer' : 'noopener noreferrer';
+  a.rel = sponsored ? 'sponsored nofollow noopener noreferrer' : 'nofollow noopener noreferrer';
   return a;
 }
 
