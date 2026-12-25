@@ -253,6 +253,12 @@ ${list.map((p) => renderCard(p, catMap)).join('\n')}
     const toc = p.sections.map((s, idx) => `          <li><a href="#sec-${idx + 1}">${esc(s.heading)}</a></li>`).join('\n');
     const prose = p.sections.map((s, idx) => `      <h2 id="sec-${idx + 1}">${esc(s.heading)}</h2>\n${s.html}`).join('\n');
     const related = posts.filter((x) => x.slug !== p.slug && x.category === p.category).slice(0, 3);
+    const vpnCallout = (p.category === 'ai-engineering' || p.category === 'network-protocols')
+      ? `      <aside class="author-box" style="margin-top:20px;border-left:3px solid var(--accent);">
+        <strong>延伸工具 · 机场观察台（vpn.vigorai.top）</strong><br>
+        如需对比海外 AI API 访问与跨境网络服务的公开套餐标价、多币种折算、流媒体与支付退款条款，可查看我们维护的独立目录：<a href="https://vpn.vigorai.top/" target="_blank" rel="noopener noreferrer">机场观察台 · vpn.vigorai.top ↗</a>。
+      </aside>\n`
+      : '';
     const html = layout({
       title: `${p.title} · VigorAI Tech`,
       description: p.summary,
@@ -307,7 +313,7 @@ ${prose}
         <strong>关于作者 · ${esc(AUTHOR_NAME)}</strong><br>
         长期聚焦后端服务架构、AI 工程化工具链与 Linux 生产运维，本文所有配置与排障建议均在真实云主机环境中验证后整理。如发现疏漏，欢迎通过 <a href="/contact.html">联系方式</a> 反馈勘误。
       </aside>
-      <section class="related-box">
+${vpnCallout}      <section class="related-box">
         <h2>同栏目延伸阅读</h2>
         <div class="card-grid">
 ${related.map((r) => renderCard(r, catMap)).join('\n')}
@@ -349,6 +355,7 @@ ${related.map((r) => renderCard(r, catMap)).join('\n')}
         <h2>如何联系我们</h2>
         <p>如果你在阅读 VigorAI Tech 文章时发现命令过时、参数笔误、示例代码存在边界问题，或有版权与合规相关事宜需要沟通，可以通过以下公开渠道联系我们：</p>
         <ul>
+          <li><strong>官方邮箱</strong>：<a href="mailto:contact@vigorai.top">contact@vigorai.top</a>（技术勘误、版权与合规联络，一般 48 小时内回复）</li>
           <li><strong>X（Twitter）</strong>：<a href="https://x.com/willi29230" target="_blank" rel="noopener noreferrer">https://x.com/willi29230</a></li>
           <li><strong>YouTube</strong>：<a href="https://www.youtube.com/@vigor-gpt" target="_blank" rel="noopener noreferrer">https://www.youtube.com/@vigor-gpt</a></li>
           <li><strong>TikTok</strong>：<a href="https://www.tiktok.com/@meda.williams" target="_blank" rel="noopener noreferrer">https://www.tiktok.com/@meda.williams</a></li>

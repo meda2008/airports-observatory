@@ -131,7 +131,7 @@ async function runCandidateDiscoveryLoop({
         continue;
       }
     } catch (err) {
-      if (!signal.aborted) log({service: 'candidate_discovery', status: 'poll_error', reason: String(err?.message || err).slice(0, 200)});
+      if (!signal.aborted) console.error(JSON.stringify({service: 'candidate_discovery', status: 'poll_error', reason: String(err?.message || err).slice(0, 200)}));
     }
     try {
       await delay(pollMs, undefined, {signal});
@@ -164,7 +164,7 @@ async function runCollectorRuntime({
     try{await delay(proxyRetryMs,undefined,{signal:controller.signal});}catch(error){if(!controller.signal.aborted)throw error;}
    }catch(err){
     if(controller.signal.aborted)break;
-    try{log({service:'candidate_discovery',status:'degraded',reason:String(err?.message||'candidate_discovery_retry_wait').slice(0,200)});}catch{}
+    try{console.error(JSON.stringify({service:'candidate_discovery',status:'degraded',reason:String(err?.message||'candidate_discovery_retry_wait').slice(0,200)}));}catch{}
     try{await delay(proxyRetryMs,undefined,{signal:controller.signal});}catch(error){if(!controller.signal.aborted)throw error;}
    }
   }

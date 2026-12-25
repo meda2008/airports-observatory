@@ -620,8 +620,8 @@ ${renderPlanRows(otherPlans)}
           <h1>${escapeHtml(name)}</h1>
         </div>
         <div class="detail-action-group">
-          ${outboundHref ? `<a class="button" href="${escapeHtml(outboundHref)}" target="_blank" rel="${outboundRel}">${isReferral ? '推荐直达官网 ↗' : '访问官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}
-          ${isReferral ? '<small class="affiliate-note">推荐链接</small>' : ''}
+          ${outboundHref ? `<a class="button" href="${escapeHtml(outboundHref)}" target="_blank" rel="${outboundRel}">前往官网 ↗</a>` : '<span class="button-disabled">无入口</span>'}
+          ${isReferral ? '<small class="affiliate-note">含邀请返佣</small>' : ''}
         </div>
       </div>
       <p class="detail-price">${escapeHtml(minPriceLabel)}</p>
@@ -652,11 +652,31 @@ ${primaryRowsHtml}
         </table>
       </div>${otherPlansHtml}
     </section>
-${renderRelatedAirportsHtml(similarAirports, name)}
+${(() => {
+  const egress = Array.isArray(core?.egressResults) ? core.egressResults : Array.isArray(record?.egressResults) ? record.egressResults : [];
+  if (!egress.length) return '';
+  const rows = egress.slice(0, 12).map((e) => `            <tr>
+              <td>${escapeHtml(e.nodeName || e.label || '节点')}</td>
+              <td>${escapeHtml(e.declaredCountry || '—')}</td>
+              <td>${escapeHtml(e.actualCountry || e.country || '—')}</td>
+              <td>${escapeHtml(e.matched === true ? '一致' : e.matched === false ? '不一致' : '待核验')}</td>
+            </tr>`).join('\n');
+  return `    <section class="plans-section">
+      <div class="plans-heading"><h2>出口 IP 实测记录（${egress.length} 组）</h2></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="出口IP实测表">
+        <table class="plan-table">
+          <thead><tr><th scope="col">节点</th><th scope="col">标称地区</th><th scope="col">实测出口地区</th><th scope="col">一致性</th></tr></thead>
+          <tbody>
+${rows}
+          </tbody>
+        </table>
+      </div>
+    </section>\n`;
+})()}${renderRelatedAirportsHtml(similarAirports, name)}
 ${renderFaqSectionHtml(`${name} 常见问题`, airportFaqItems)}
 ${renderGuideLinksNav()}`;
 
-  return renderLayout({title, description, canonicalUrl, ogType: 'product', jsonLd: [productLd, faqLd, breadcrumbLd], bodyHtml});
+  return renderLayout({title, description, canonicalUrl, ogType: 'product', jsonLd: [productLd, faqLd, breadcrumbLd], bodyHtml, adsenseSlot: ''});
 }
 
 const GUIDES = {
@@ -1579,7 +1599,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td class="table-price">${escapeHtml(priceText)}</td>
               <td>${escapeHtml(item.paymentSummary || '无')}</td>
               <td>${escapeHtml(normalizeRefundDisplay(null, item.refundSummary))}</td>
-              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">前往官网 ↗</a>${isRef ? '<small class="affiliate-note">含返佣</small>' : ''}` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1598,7 +1618,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(item.speed || '无')}</td>
               <td>${escapeHtml(item.stability || '无')}</td>
               <td class="table-price">${escapeHtml(priceText)}</td>
-              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">前往官网 ↗</a>${isRef ? '<small class="affiliate-note">含返佣</small>' : ''}` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1616,7 +1636,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(item.deviceLabel)}</td>
               <td>${escapeHtml(normalizeQuotaDisplay(item.plan?.quota))}</td>
               <td>${escapeHtml(item.paymentSummary || '无')}</td>
-              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">前往官网 ↗</a>${isRef ? '<small class="affiliate-note">含返佣</small>' : ''}` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1635,7 +1655,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(monthlyApprox)}</td>
               <td>${escapeHtml(normalizeQuotaDisplay(item.plan?.quota))}</td>
               <td>${escapeHtml(item.paymentSummary || '无')}</td>
-              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">前往官网 ↗</a>${isRef ? '<small class="affiliate-note">含返佣</small>' : ''}` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1653,7 +1673,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(normalizePeriodDisplay(item.plan?.billingPeriod || '一次性'))}</td>
               <td>${escapeHtml(normalizeQuotaDisplay(item.plan?.quota))}</td>
               <td>${escapeHtml(item.paymentSummary || '无')}</td>
-              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">前往官网 ↗</a>${isRef ? '<small class="affiliate-note">含返佣</small>' : ''}` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1673,7 +1693,7 @@ function renderGuidePage({slug, searchEngine, catalogItems = [], outboundFn, ver
               <td>${escapeHtml(item.display?.quota || normalizeQuotaDisplay(item.plan?.quota))}</td>
               <td>${escapeHtml(perGb)}</td>
               <td>${escapeHtml(item.display?.payment || '无')}</td>
-              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">${isRef ? '推荐直达 ↗' : '官网 ↗'}</a>` : '<span class="button-disabled">无入口</span>'}</td>
+              <td>${item.link?.url ? `<a class="button offer-visit" href="/go/${encodeURIComponent(item.id)}" target="_blank" rel="${rel}">前往官网 ↗</a>${isRef ? '<small class="affiliate-note">含返佣</small>' : ''}` : '<span class="button-disabled">无入口</span>'}</td>
             </tr>`;
           })
           .join('\n')
@@ -1705,7 +1725,7 @@ ${rowsHtml}
 ${renderFaqSectionHtml('常见选购问题', guideFaqs)}
 ${renderGuideLinksNav(def.slug)}`;
 
-  return renderLayout({title: `${datedTitle} · 航向`, description: def.description, canonicalUrl, jsonLd: [itemListLd, guideFaqLd, guideBreadcrumbLd], bodyHtml});
+  return renderLayout({title: `${datedTitle} · 航向`, description: def.description, canonicalUrl, jsonLd: [itemListLd, guideFaqLd, guideBreadcrumbLd], bodyHtml, adsenseSlot: ''});
 }
 
 function renderCompliancePage({page, origin, evidenceAsOf}) {
@@ -1865,12 +1885,16 @@ function renderSitemapXml({origin, items = [], lastmod}) {
     ...Object.keys(GUIDES).map((slug) => ({loc: `${origin}/guides/${slug}`, changefreq: 'daily', priority: '0.9'})),
     ...items
       .filter((r) => /^A\d{3}$/.test(r?.id || ''))
-      .map((r) => ({loc: `${origin}/airports/${encodeURIComponent(r.id)}`, changefreq: 'weekly', priority: '0.8'}))
+      .map((r) => {
+        const recDate = String(r.updatedAt || r.pricing?.observedAt || r.coreInfo?.pricing?.observedAt || dateStr).slice(0, 10);
+        const safeRecDate = /^\d{4}-\d{2}-\d{2}$/.test(recDate) ? recDate : dateStr;
+        return {loc: `${origin}/airports/${encodeURIComponent(r.id)}`, lastmod: safeRecDate, changefreq: 'weekly', priority: '0.8'};
+      })
   ];
   const entries = urls
     .map(
       (u) =>
-        `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <lastmod>${escapeXml(dateStr)}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+        `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <lastmod>${escapeXml(u.lastmod || dateStr)}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
     )
     .join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
