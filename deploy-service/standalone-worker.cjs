@@ -143,7 +143,7 @@ function createStandaloneWorker({store,control,plane,browserFactory,collect=coll
    if(dir)try{fs.writeFileSync(path.join(dir,'runtime-error.json'),JSON.stringify(result,null,2),{flag:'wx'});}catch{}
   }finally{
    await stopRenewals();active--;beat(stopping?'paused':'connected');
-   if(result){outcomes.push(result);safeLog({service:'standalone_collector',...result});}
+   if(result){outcomes.push(result);if(outcomes.length>200)outcomes.splice(0,outcomes.length-200);safeLog({service:'standalone_collector',...result});}
    try{fs.writeFileSync(path.join(output,'progress.json'),JSON.stringify({updatedAt:new Date().toISOString(),active,results:outcomes},null,2));}catch{safeLog({service:'standalone_collector',status:'progress_write_failed'});}
   }
   return result;
@@ -164,7 +164,7 @@ async function main(){
   store=await retryDatabase(()=>createStore({filename:process.env.STORE_FILE||path.join(__dirname,'data/collector.sqlite')}),{attempts:3,maxElapsedMs:45000});
   const initialized=await retryDatabase(()=>initializeControl({store,root}),{attempts:3,maxElapsedMs:45000});control=initialized.control;
   catalogDb=await retryDatabase(()=>openCatalogDb({filename:store.filename,store}),{attempts:3,maxElapsedMs:45000});const plane=createControlPlane({store,control,catalogDb,profiles:initialized.profiles});
-  heartbeatDb=new DatabaseSync(store.filename);heartbeatDb.exec('PRAGMA busy_timeout=100;');
+  heartbeatDb=new DatabaseSync(store.filename);heartbeatDb.exec('PRAGMA busy_timeout=15000;');
   const writeHeartbeat=heartbeatDb.prepare('INSERT INTO service_heartbeats(name,status,details_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(name) DO UPDATE SET status=excluded.status,details_json=excluded.details_json,updated_at=excluded.updated_at');
   const heartbeatWrite=(name,value)=>writeHeartbeat.run(name,value.status,JSON.stringify(value.details),new Date().toISOString());
   const output=process.env.STANDALONE_OUTPUT_DIR?path.resolve(process.env.STANDALONE_OUTPUT_DIR):undefined;

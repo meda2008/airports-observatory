@@ -135,7 +135,7 @@ function createControlPlane({store,control,catalogDb,profiles=[],facts=x=>x,cloc
  }
  async function handle(req,res,url,send){const route=url.pathname;
   if(req.method==='GET'&&route==='/api/admin/collectors'){send(res,200,list(Object.fromEntries(url.searchParams)));return true;}
-  if(req.method==='GET'&&route==='/api/admin/performance/monitor'){const siteIds=url.searchParams.get('sites')?.split(',');if(siteIds?.some(id=>!/^A\d{3}$/.test(id)))throw Error('Explicit site IDs required');const sites=control.listProfiles().map(p=>store.getSite(p.siteId)).filter(Boolean);send(res,200,require('../lib/performance-monitor.cjs').monitorWithDiscovery({profiles:control.listProfiles(),sites,control:control.getControl(),runtime:runtime(),jobs:store.listJobs(),proposals:store.listProposals(),checkpoints:control.listCheckpoints(),siteIds,now:clock()}));return true;}
+  if(req.method==='GET'&&route==='/api/admin/performance/monitor'){const siteIds=url.searchParams.get('sites')?.split(',');if(siteIds?.some(id=>!/^A\d{3}$/.test(id)))throw Error('Explicit site IDs required');const sites=control.listProfiles().map(p=>store.getSite(p.siteId)).filter(Boolean);send(res,200,require('../lib/performance-monitor.cjs').monitorWithDiscovery({profiles:control.listProfiles(),sites,control:control.getControl(),runtime:runtime(),jobs:store.listJobs({limit:500}),proposals:store.listProposals({limit:500}),checkpoints:control.listCheckpoints({limit:500}),siteIds,now:clock()}));return true;}
   if(req.method==='GET'&&route==='/api/admin/collection/status'){
    const page=url.searchParams.get('page'),checkpointPage=url.searchParams.get('checkpointPage');
    if([page,checkpointPage].some(value=>value!==null&&(!/^\d{1,5}$/.test(value)||Number(value)<1)))throw new SyntaxError('无效分页');

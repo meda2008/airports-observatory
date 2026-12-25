@@ -131,7 +131,7 @@ async function runCandidateDiscoveryLoop({
         continue;
       }
     } catch (err) {
-      if (!signal.aborted && process.env.DEBUG_CANDIDATE_DISCOVERY) console.error(JSON.stringify({service: 'candidate_discovery', status: 'poll_error', reason: err?.message || String(err)}));
+      if (!signal.aborted) log({service: 'candidate_discovery', status: 'poll_error', reason: String(err?.message || err).slice(0, 200)});
     }
     try {
       await delay(pollMs, undefined, {signal});
@@ -156,16 +156,25 @@ async function runCollectorRuntime({
   await webLoop({signal:controller.signal,baseUrl,token});
   if(!controller.signal.aborted)throw Error('collector_web_loop_exited');
  });
- const candidateDiscovery=Promise.resolve().then(async()=>{
-  if(controller.signal.aborted)return;
-  await candidateDiscoveryLoop({signal:controller.signal,baseUrl,token,log});
- }).catch(()=>{});
+ const candidateDiscovery=(async()=>{
+  while(!controller.signal.aborted){
+   try{
+    await candidateDiscoveryLoop({signal:controller.signal,baseUrl,token,log});
+    if(controller.signal.aborted)break;
+    try{await delay(proxyRetryMs,undefined,{signal:controller.signal});}catch(error){if(!controller.signal.aborted)throw error;}
+   }catch(err){
+    if(controller.signal.aborted)break;
+    try{log({service:'candidate_discovery',status:'degraded',reason:String(err?.message||'candidate_discovery_retry_wait').slice(0,200)});}catch{}
+    try{await delay(proxyRetryMs,undefined,{signal:controller.signal});}catch(error){if(!controller.signal.aborted)throw error;}
+   }
+  }
+ })();
  const measurement=(async()=>{
   while(!controller.signal.aborted){
    try{await runMeasurementProxy({...measurementOptions,signal:controller.signal,baseUrl,token});}
-   catch{
+   catch(err){
     if(controller.signal.aborted)break;
-    try{log({service:'collector_measurement',status:'degraded',reason:'measurement_runtime_retry_wait'});}catch{}
+    try{log({service:'collector_measurement',status:'degraded',reason:String(err?.message||'measurement_runtime_retry_wait').slice(0,200)});}catch{}
     try{await delay(proxyRetryMs,undefined,{signal:controller.signal});}catch(error){if(!controller.signal.aborted)throw error;}
    }
   }

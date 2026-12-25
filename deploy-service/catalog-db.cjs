@@ -106,11 +106,31 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
    if(current?.content_sha256!==digest)for(const[sql,values]of writes)statements.get(sql).run(...values);
    if(syncState)db.prepare('INSERT INTO catalog_sync_state VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET snapshot_id=excluded.snapshot_id,source_hash=excluded.source_hash,state_key=excluded.state_key').run(id,syncState.sourceHash,syncState.key);
    const published=publication();
-   db.exec('COMMIT');return{status:current?.content_sha256===digest?'unchanged':'published',...published};
+   db.exec('COMMIT');
+   if(current?.content_sha256!==digest){
+    try{pruneOldSnapshots(10);}catch{}
+    try{db.exec('PRAGMA wal_checkpoint(PASSIVE);');}catch{}
+   }
+   return{status:current?.content_sha256===digest?'unchanged':'published',...published};
   }catch(e){if(db.isTransaction){try{db.exec('ROLLBACK');}catch{}}throw e;}
  }
  function publicationFrom(m){return m?{snapshotId:m.id,importedAt:m.imported_at,sourceAsOf:m.source_as_of,contentSha256:m.content_sha256}:null;}
  function publication(){return publicationFrom(meta());}
+ function pruneOldSnapshots(keep=10){
+  const maxKeep=Math.max(2,Number(keep)||10);
+  const keepRows=db.prepare('SELECT id FROM catalog_imports ORDER BY imported_at DESC, rowid DESC LIMIT ?').all(maxKeep).map(r=>r.id);
+  const active=db.prepare('SELECT snapshot_id FROM catalog_publication WHERE singleton=1').get()?.snapshot_id;
+  if(active&&!keepRows.includes(active))keepRows.push(active);
+  if(!keepRows.length)return {prunedVersions:0,prunedImports:0};
+  const placeholders=keepRows.map(()=>'?').join(',');
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   const vRes=db.prepare(`DELETE FROM catalog_record_versions WHERE snapshot_id NOT IN (${placeholders})`).run(...keepRows);
+   const iRes=db.prepare(`DELETE FROM catalog_imports WHERE id NOT IN (${placeholders}) AND id NOT IN (SELECT snapshot_id FROM catalog_records) AND id NOT IN (SELECT snapshot_id FROM catalog_publication)`).run(...keepRows);
+   db.exec('COMMIT');
+   return {prunedVersions:Number(vRes?.changes||0),prunedImports:Number(iRes?.changes||0)};
+  }catch(e){if(db.isTransaction){try{db.exec('ROLLBACK');}catch{}}throw e;}
+ }
  const fileHashes=new Map();
  function retainedInputs(capture=false){
   const bytes=new Map();
@@ -313,6 +333,6 @@ function openCatalogDb({filename,store,root=path.resolve(__dirname,'..'),clock=(
  // revocations are read fresh in the same transaction as the current catalog.
  function search(query){return readSnapshot(()=>needsSearch.search(query,refs()));}
  function searchExport(){return readSnapshot(currentSearchSnapshot);}
- return{importRecords,sync,publication,list:(query,options)=>readSnapshot(()=>list(query,options)),detail:(id,options)=>readSnapshot(()=>detail(id,options)),stats:()=>readSnapshot(stats),tables,exportBundle,rawExport,searchExport,search,coreInfo:id=>{const row=readRecord.get(id);return row?parse(row.core_json):undefined;},rawRecord:id=>{const r=readRecord.get(id);return r?.is_primary?parse(r.core_json):null;},close:()=>db.close()};
+ return{importRecords,pruneOldSnapshots,sync,publication,list:(query,options)=>readSnapshot(()=>list(query,options)),detail:(id,options)=>readSnapshot(()=>detail(id,options)),stats:()=>readSnapshot(stats),tables,exportBundle,rawExport,searchExport,search,coreInfo:id=>{const row=readRecord.get(id);return row?parse(row.core_json):undefined;},rawRecord:id=>{const r=readRecord.get(id);return r?.is_primary?parse(r.core_json):null;},close:()=>db.close()};
 }
 module.exports={openCatalogDb,sourceMeta,latest,RETAINED_INPUTS};
